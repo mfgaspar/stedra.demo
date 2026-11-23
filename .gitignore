@@ -1,0 +1,3 @@
+# compose: local state
+/.compose/runs/
+/.compose/tmp/
