@@ -12,12 +12,24 @@ Guidance from the user (may be empty):
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `plan_file` and `spec_file` (both required — if
    either is missing, say which skill to run first). Read whichever exist of
    `research_file`, `data-model.md`, `contracts/` and `quickstart.md` in the feature folder,
-   and the template `tasks.md` in `templates_dir`.
+   and the template `tasks.md` in `templates_dir`. Read the constitution at `constitution_file`
+   if it exists. Read relevant committed project guidance with `compose feature context
+   --purpose tasks`.
 2. Take the user stories and their priorities from the spec, and the stack, structure and
    components from the plan.
 3. Write tasks in phases:
@@ -33,11 +45,14 @@ $ARGUMENTS
    - `[P]` only when the task touches different files from, and doesn't depend on, any
      unfinished task.
    - `[USn]` on user-story phase tasks only.
+   With a memory index, add tasks for each failure mitigation that touches this feature, for
+   the tests the standards (`STD-###`) require (even when the spec didn't ask for tests),
+   and for any setup or configuration the feature needs. Cite the source in the
+   description, e.g. `(mitigates failures/<name>.md)`.
 5. After the phases, describe the dependencies between phases and stories, what can run in
    parallel, and the MVP (usually user story 1 alone).
 6. Write `tasks_file`.
 
 ## Report
 
-The task count in total and per story, the parallel opportunities, the MVP scope, and the
-suggested next step (`/compose-analyze` then `/compose-implement`).
+The task count in total and per story, the parallel opportunities, and the MVP scope.

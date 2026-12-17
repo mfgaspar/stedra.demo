@@ -1,6 +1,6 @@
 ---
 name: compose-constitution
-description: Create or amend the project constitution (.compose/memory/constitution.md), the principles every compose feature plan is checked against. Use when setting up a project's principles or changing them.
+description: Create or amend the independent project constitution (.compose/memory/constitution.md), the principles compose feature work follows. Use when setting up or changing a project's principles. Intention Foundation documents are separate and do not generate or overwrite the constitution.
 argument-hint: "[principles or changes to make]"
 ---
 
@@ -17,9 +17,12 @@ $ARGUMENTS
 1. The constitution lives at `.compose/memory/constitution.md` in the repository root
    (`compose feature paths --json` also reports it as `constitution_file` when a feature
    is active).
-2. Load it. If it doesn't exist yet, start from `.compose/templates/constitution.md`; if
-   that is missing too, create the file with the sections: core principles, constraints,
-   development workflow, governance.
+2. Load it. A constitution is independent from the `.intention/` documents maintained in the
+   Intention Foundation Grill; never generate or overwrite it from those documents. If the file
+   begins with a generated marker, preserve it and its generated content unless the user
+   explicitly asks to take ownership. If it doesn't exist yet, start from
+   `.compose/templates/compose/constitution.md`; if that is missing too, create the file with
+   the sections: core principles, constraints, development workflow, governance.
 3. Collect values for every `[PLACEHOLDER]`:
    - from the user's input first;
    - then from the repository itself (README, docs, existing code conventions, CI);
@@ -34,7 +37,7 @@ $ARGUMENTS
    - MINOR — a principle or section added, or guidance materially expanded;
    - PATCH — wording and clarifications.
    Keep `Ratified` as the original adoption date; set `Last amended` to today (ISO date).
-6. Check the templates in `.compose/templates/` (`plan.md`, `spec.md`, `tasks.md`) still fit
+6. Check the templates in `.compose/templates/compose/` (`plan.md`, `spec.md`, `tasks.md`) still fit
    the principles (for example, a new testing principle should be reflected in the plan's
    constitution check). Update them only where they now contradict the constitution.
 7. At the top of the constitution, add or replace an HTML comment with a sync report: old →

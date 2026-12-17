@@ -14,11 +14,22 @@ $ARGUMENTS
 
 **Do not modify any file.** This skill only reports.
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json`. Read `spec_file`, `plan_file` and `tasks_file` (all
-   three required — if one is missing, name the skill that creates it and stop) and the
-   constitution at `constitution_file` if it exists.
+   three required — if one is missing, name the skill that creates it and stop). Run
+   `compose feature context --purpose analyze --context "<feature description>" --json`
+   and use the committed Foundation documents it returns.
 2. Build an inventory: requirements (`FR-…`) and success criteria from the spec, user
    stories with their acceptance scenarios, the plan's decisions and structure, and every
    task with the requirement or story it serves.
@@ -28,8 +39,9 @@ $ARGUMENTS
      placeholders and `[NEEDS CLARIFICATION]` markers.
    - **Underspecification** — requirements with no measurable outcome, stories without
      acceptance scenarios, tasks referring to things defined nowhere.
-   - **Constitution conflicts** — anything violating a MUST principle. These are always
-     critical.
+   - **Foundation conflicts** — a spec, plan or task violates relevant committed
+     requirements, constraints, standards or decisions. Report the source path and impact,
+     and identify missing tasks for any required mitigation.
    - **Coverage gaps** — requirements with no task, tasks tied to no requirement or story,
      non-functional requirements with no task.
    - **Inconsistency** — terminology drift, entities in the plan missing from the spec (or
@@ -41,7 +53,7 @@ $ARGUMENTS
 ## Report
 
 A findings table (ID, category, severity, location, summary, recommendation); a coverage
-table (requirement → tasks); constitution issues; and metrics (requirements, tasks,
+table (requirement → tasks); Foundation issues; and metrics (requirements, tasks,
 coverage percentage, critical count). End with next actions: fix CRITICAL issues before
 `/compose-implement`, and say which skill to rerun for each. Offer to suggest concrete edits,
 but don't apply them.

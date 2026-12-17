@@ -12,12 +12,23 @@ Notes from the user or the workflow (for example, the last test run's output):
 $ARGUMENTS
 ```
 
+## Project guidance
+
+The project's requirements, constraints, standards and decisions are the Intention
+Foundation documents in `.intention/` on the default branch. Get them only through
+`compose feature context`; never look for them under `.compose/`. The command returns the Foundation's `index.md`: a
+summary of every document and when to read it. Read further documents only when the index and
+the task say they matter, with `compose feature context --purpose <purpose> --document <path>`
+(a path from the index, e.g. `goal/problem.md`). `.compose/templates/` holds
+only output formats (spec, plan and tasks layouts), never project guidance.
+
 ## Steps
 
 1. Run `compose feature paths --json` and read `<feature_dir>/assessment.md` in full. If
    there is none, tell the user to run `/compose-bug-assess` first and stop. Its proposed
-   fix, files to change, tests and risks are what you work to. Read the constitution at
-   `constitution_file` if it exists.
+   fix, files to change, tests and risks are what you work to. Run
+   `compose feature context --purpose implement --context "<bug description>" --json` and
+   use the committed Foundation documents it returns to preserve the project's rules.
 2. **Check before changing anything.** Restate in 3–6 bullets what you will change and
    where. If the verdict is `invalid`, stop: there is nothing to fix. If it is `likely
    valid, needs reproduction` with open questions, ask whether to go ahead; in a headless
@@ -55,5 +66,4 @@ open pull requests unless the user asks.
 
 ## Report
 
-The status, the files changed, the tests and their result, and the next step:
-`/compose-bug-test`.
+The status, the files changed, and the tests and their result.
