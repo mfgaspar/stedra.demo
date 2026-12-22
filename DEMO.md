@@ -466,11 +466,11 @@ In `payments-api`, choose **Jira Sample** for charge retries or **GitHub Sample*
 partial refunds. Each source provides four feature requests with acceptance criteria and four
 bugs with clear repro steps. These local webhook fixtures need no provider credentials.
 
-Select both example issues and choose **Review selected**. The feature should be assessed as
-Ready and imported immediately; the bug should be marked **Needs discussion** without being
-imported. Choose **Continue clarification**, answer the coding agent's questions, review its
-proposed title and specification, then confirm to import it. The imported source key and
-original issue context are retained.
+Select both example issues and choose **Review selected**. Every sample issue now includes a
+material open question, so both should be marked **Needs discussion** and remain unimported.
+Choose **Continue chat review**, answer the coding agent's question, review its proposed title
+and specification, then confirm to import each issue. Skipping leaves it unimported. The
+imported source key and original issue context are retained.
 
 Readiness review and clarification use the configured Copilot engine rather than the scripted
 workflow engine. Sign in to Copilot before the demo; these model calls may incur cost. If the

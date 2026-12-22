@@ -66,6 +66,7 @@ def test_demo_webhook_fixture_serves_provider_sample_issues() -> None:
         assert sum(issue["kind"] == "feature" for issue in issues) == 4
         assert sum(issue["kind"] == "bug" for issue in issues) == 4
         assert all(issue["summary"] and issue["description"] for issue in issues)
+        assert all("Open question:" in issue["description"] for issue in issues)
         assert all(issue["html_url"].startswith("https://") for issue in issues)
         assert all(
             "Acceptance criteria:" in issue["description"]

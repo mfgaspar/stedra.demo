@@ -49,11 +49,12 @@ review approval. These review reports are scripted sample output, not live asses
 
 The Import tab shows the current project's local sample backlogs: **Azure DevOps Sample**
 and **Planning API** in `billing-engine-v2`; **Jira Sample** and **GitHub Sample** in
-`payments-api`. Each has four features with acceptance criteria and four
-bugs with repro details. These are fixtures, not native provider connections. Use **Review
-selected** to import the ready feature, then **Continue clarification** to discuss and confirm
-the bug before importing it. This review uses the configured Copilot engine, requires normal
-Copilot sign-in, and may incur model cost.
+`payments-api`. Each has four features with acceptance criteria and four bugs with repro
+details; every issue also raises a material open question. These are fixtures, not native
+provider connections. Use **Review selected** to assess issues; all samples should enter **Needs
+discussion** and wait for **Continue chat review** and explicit confirmation before import. This
+review uses the configured Copilot engine, requires normal Copilot sign-in, and may incur model
+cost.
 
 Open **Brainstorm again** on the project screen to revisit the design. Once the reviewed
 summary is ready, **Start Intention Foundation** records your approval and starts

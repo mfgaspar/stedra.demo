@@ -58,7 +58,8 @@ it prints a table of keys and states, then `Ready`.
 
 `billing-engine-v2` owns `Azure DevOps Sample` and `Planning API` for billing and invoices.
 `payments-api` owns `Jira Sample` and `GitHub Sample` for charging and refunds. Each local
-fixture provides four features with acceptance criteria and four bugs with repro steps. Jira,
+fixture provides four features with acceptance criteria and four bugs with repro steps; every
+issue also names a material open question so readiness review routes it to chat. Jira,
 Azure DevOps, and GitHub samples appear with provider-style badges and reserved example
 configuration, marked **(demo webhook)**. Their database records remain webhook integrations;
 Test, backlog, review, and import still use the local fixture. No provider credentials are
@@ -95,10 +96,11 @@ required only when using an API-token fallback.
 Priorities are mixed P0/P1/P2. The seeder approves the gates of items not meant to stop there
 (with a note, so `work_item_gate` audit rows exist).
 
-The fixture backlogs remain unimported at setup. Use **Review selected** to import Ready
-features and clarify underspecified bugs such as `PLN-2`; these scripted checks do not call a
-live model. Other drafting requests use the standard demo `config.yml` Copilot engine. Direct
-server runs that omit `--real-engines` use the fake engine for work-item steps.
+The fixture backlogs remain unimported at setup. Use **Review selected** to assess selected
+issues; every sample issue has an open decision and should enter chat review before confirmation
+and import. Readiness assessment uses the configured Copilot or Claude engine and may incur
+model cost, as noted above. Other drafting requests use the standard demo `config.yml` Copilot
+engine. Direct server runs that omit `--real-engines` use the fake engine for work-item steps.
 
 Without `--idle`, the slow items finish after 2 to 5 minutes; their slots then free up and the
 scheduler starts the two `auto` items, which stop at their review gate.

@@ -19,7 +19,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Reusing a key with the same amount and method returns the original result.\n"
                 "- Reusing a key with a different amount or method raises ValueError.\n"
-                "- Calls without a key keep the existing response."
+                "- Calls without a key keep the existing response.\n\n"
+                "Open question: How long should keys remain valid?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-101",
         },
@@ -27,7 +28,10 @@ _BACKLOGS = {
             "key": "JIRA-102",
             "summary": "Unsupported payment methods are accepted",
             "kind": "bug",
-            "description": "Charge reports success for methods other than card or SEPA.",
+            "description": (
+                "Charge reports success for methods other than card or SEPA. "
+                "Open question: Reject or support more?"
+            ),
             "html_url": "https://jira.example.test/browse/JIRA-102",
         },
         {
@@ -39,7 +43,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Retry timeouts and temporary gateway errors, but not hard declines.\n"
                 "- Make at most three attempts for one charge request.\n"
-                "- Return the final failure when all allowed attempts fail."
+                "- Return the final failure when all allowed attempts fail.\n\n"
+                "Open question: Should retries wait between attempts?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-103",
         },
@@ -52,7 +57,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Store the customer, change time, and payment method type.\n"
                 "- Do not store card numbers, security codes, or other payment secrets.\n"
-                "- Return history in chronological order."
+                "- Return history in chronological order.\n\n"
+                "Open question: How long should support history be retained?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-104",
         },
@@ -66,7 +72,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Confirmed intents are never expired by this helper.\n"
                 "- Expired intents cannot be charged.\n"
-                "- Return the intent's updated status to the caller."
+                "- Return the intent's updated status to the caller.\n\n"
+                "Open question: How is the configured lifetime selected?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-105",
         },
@@ -77,7 +84,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: process the same successful charge event twice. The payment is recorded "
                 "twice in the ledger. Expected: handling a repeated event is idempotent and "
-                "leaves exactly one ledger entry."
+                "leaves exactly one ledger entry.\n\n"
+                "Open question: Which event fields identify duplicates?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-106",
         },
@@ -88,7 +96,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: charge a card marked expired by the test fixture. The caller receives a "
                 "temporary gateway error and retries it. Expected: return a non-retryable "
-                "payment-method error."
+                "payment-method error.\n\n"
+                "Open question: Should other invalid card states use the same error?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-107",
         },
@@ -99,7 +108,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: submit a charge with currency `eur`. The request is rejected even though "
                 "`EUR` is supported. Expected: normalize supported currency codes before "
-                "validation and preserve the existing response format."
+                "validation and preserve the existing response format.\n\n"
+                "Open question: Should surrounding whitespace also be normalized?"
             ),
             "html_url": "https://jira.example.test/browse/JIRA-108",
         },
@@ -115,7 +125,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- The draft filter returns only invoices with final=False.\n"
                 "- The finalized filter returns only invoices with final=True.\n"
-                "- Matching invoices retain their input order; no matches returns an empty list."
+                "- Matching invoices retain their input order; no matches returns an empty list.\n\n"
+                "Open question: What should happen when an invoice has no final flag?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-201",
         },
@@ -123,7 +134,10 @@ _BACKLOGS = {
             "key": "ADO-202",
             "summary": "Blank invoice numbers are accepted",
             "kind": "bug",
-            "description": "An invoice can be created with no usable number.",
+            "description": (
+                "An invoice can be created with no usable number. "
+                "Open question: Which number formats are valid?"
+            ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-202",
         },
         {
@@ -136,7 +150,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Use integer cents for every calculation.\n"
                 "- Use the same cycle start and end for both plans.\n"
-                "- Return the credit and charge as separate invoice lines."
+                "- Return the credit and charge as separate invoice lines.\n\n"
+                "Open question: How should partial-cycle cents be rounded?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-203",
         },
@@ -150,7 +165,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Require a valid exemption status and jurisdiction.\n"
                 "- Exempt line items have zero tax while taxable lines keep their rate.\n"
-                "- Include the exemption reference in the invoice calculation result."
+                "- Include the exemption reference in the invoice calculation result.\n\n"
+                "Open question: Which exemption statuses qualify?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-204",
         },
@@ -164,7 +180,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Exclude paid and void invoices.\n"
                 "- Sort results by due date, then invoice number.\n"
-                "- Include customer ID, invoice number, due date, and balance in cents."
+                "- Include customer ID, invoice number, due date, and balance in cents.\n\n"
+                "Open question: How should invoices without a due date be handled?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-205",
         },
@@ -175,7 +192,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: update a customer's country, then generate an invoice. VAT is calculated "
                 "with the old country's rate. Expected: use the address saved for the invoice "
-                "being generated."
+                "being generated.\n\n"
+                "Open question: Which address applies to a backdated invoice?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-206",
         },
@@ -186,7 +204,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: apply a percentage discount to several line items with fractional-cent "
                 "results. The displayed total differs from the sum of the rounded lines. "
-                "Expected: apply one documented rounding rule consistently."
+                "Expected: apply one documented rounding rule consistently.\n\n"
+                "Open question: Should rounding use half-up or half-even?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-207",
         },
@@ -197,7 +216,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: cancel a subscription before its renewal date and run invoice "
                 "generation. A renewal invoice is still created. Expected: cancellation effective "
-                "before the cycle boundary prevents renewal billing."
+                "before the cycle boundary prevents renewal billing.\n\n"
+                "Open question: What if cancellation takes effect at the cycle boundary?"
             ),
             "html_url": "https://dev.azure.example.test/workitems/ADO-208",
         },
@@ -214,7 +234,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Accept positive partial and full refunds up to the original charge amount.\n"
                 "- Reject zero, negative amounts, and amounts above the original charge.\n"
-                "- Return the validated amount in cents without modifying the charge result."
+                "- Return the validated amount in cents without modifying the charge result.\n\n"
+                "Open question: How should currencies with non-cent units be handled?"
             ),
             "html_url": "https://github.example.test/issues/301",
         },
@@ -222,7 +243,9 @@ _BACKLOGS = {
             "key": "GH-302",
             "summary": "Charge accepts fractional cents",
             "kind": "bug",
-            "description": "Some non-integer amounts get through the charge validation.",
+            "description": (
+                "Fractional cents pass validation. Open question: Should 1.00 be accepted?"
+            ),
             "html_url": "https://github.example.test/issues/302",
         },
         {
@@ -235,7 +258,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Accept a mapping of string keys and values.\n"
                 "- Return the metadata with the charge result.\n"
-                "- Reject keys or values above the documented length limit."
+                "- Reject keys or values above the documented length limit.\n\n"
+                "Open question: What should the maximum key and value lengths be?"
             ),
             "html_url": "https://github.example.test/issues/303",
         },
@@ -248,7 +272,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Return attempts in creation order with status and timestamp.\n"
                 "- Do not include payment credentials or full card details.\n"
-                "- Return an empty list when no attempts exist."
+                "- Return an empty list when no attempts exist.\n\n"
+                "Open question: Should pending attempts appear in the history?"
             ),
             "html_url": "https://github.example.test/issues/304",
         },
@@ -262,7 +287,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Accept an amount equal to the captured charge total.\n"
                 "- Reject a second refund that exceeds the remaining refundable balance.\n"
-                "- Preserve the existing partial-refund behavior."
+                "- Preserve the existing partial-refund behavior.\n\n"
+                "Open question: How should concurrent refund requests be resolved?"
             ),
             "html_url": "https://github.example.test/issues/305",
         },
@@ -273,7 +299,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: charge a payment method configured to decline. The result has a success "
                 "status despite containing a decline reason. Expected: return the established "
-                "declined status and keep the decline reason."
+                "declined status and keep the decline reason.\n\n"
+                "Open question: Should declined attempts appear in retry history?"
             ),
             "html_url": "https://github.example.test/issues/306",
         },
@@ -284,7 +311,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: void a captured charge, then request a refund for it. The refund helper "
                 "accepts the request. Expected: reject refunds for voided charges without "
-                "changing their state."
+                "changing their state.\n\n"
+                "Open question: Should all void reasons use the same rejection?"
             ),
             "html_url": "https://github.example.test/issues/307",
         },
@@ -295,7 +323,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: two customers submit distinct charges with the same idempotency key. "
                 "The second customer receives the first customer's result. Expected: scope key "
-                "lookups to the customer as well as the request key."
+                "lookups to the customer as well as the request key.\n\n"
+                "Open question: How should requests without a customer be scoped?"
             ),
             "html_url": "https://github.example.test/issues/308",
         },
@@ -311,7 +340,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Write number,currency,total_cents,final as the header and preserve input order.\n"
                 "- Quote invoice numbers with commas or quotes so they round-trip.\n"
-                "- Empty results produce a header-only file."
+                "- Empty results produce a header-only file.\n\n"
+                "Open question: Should invoice numbers with leading zeros stay text?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-1",
         },
@@ -319,7 +349,9 @@ _BACKLOGS = {
             "key": "PLN-2",
             "summary": "Replayed payment events are handled twice",
             "kind": "bug",
-            "description": "A replayed provider event sometimes gets processed again.",
+            "description": (
+                "Replayed events can run twice. Open question: Which fields define a replay?"
+            ),
             "html_url": "https://planning.example.test/issues/PLN-2",
         },
         {
@@ -332,7 +364,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Keep the existing CSV header and add `due_date` as the final column.\n"
                 "- Format dates consistently as ISO 8601.\n"
-                "- Leave the due date empty when an invoice has none."
+                "- Leave the due date empty when an invoice has none.\n\n"
+                "Open question: How should ambiguous local times be represented?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-3",
         },
@@ -345,7 +378,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Return current, 1-30, 31-60, and over-60-day buckets.\n"
                 "- Exclude paid and void invoices.\n"
-                "- Report each bucket total in integer cents."
+                "- Report each bucket total in integer cents.\n\n"
+                "Open question: How should mixed-currency balances be grouped?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-4",
         },
@@ -359,7 +393,8 @@ _BACKLOGS = {
                 "Acceptance criteria:\n"
                 "- Accept either date bound independently.\n"
                 "- Include invoices on both boundary dates.\n"
-                "- Preserve the current output order when no filter is supplied."
+                "- Preserve the current output order when no filter is supplied.\n\n"
+                "Open question: Which timezone defines the issue date?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-5",
         },
@@ -370,7 +405,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: calculate a customer balance with one draft invoice and one finalized "
                 "invoice. The draft amount is included in the total. Expected: only finalized, "
-                "unpaid invoices contribute to the reported balance."
+                "unpaid invoices contribute to the reported balance.\n\n"
+                "Open question: Should finalized void invoices be excluded too?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-6",
         },
@@ -381,7 +417,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: create two invoices for the same customer with the same invoice number. "
                 "Both are accepted. Expected: reject the duplicate while allowing different "
-                "customers to use independent number sequences."
+                "customers to use independent number sequences.\n\n"
+                "Open question: Are invoice numbers case-sensitive?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-7",
         },
@@ -392,7 +429,8 @@ _BACKLOGS = {
             "description": (
                 "Repro: export an invoice number containing a quote or comma. The generated row "
                 "does not parse back into the original value. Expected: escape fields according "
-                "to CSV rules while preserving their content."
+                "to CSV rules while preserving their content.\n\n"
+                "Open question: Should newlines be preserved inside quoted fields?"
             ),
             "html_url": "https://planning.example.test/issues/PLN-8",
         },
