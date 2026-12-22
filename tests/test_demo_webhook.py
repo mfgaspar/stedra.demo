@@ -25,6 +25,7 @@ sys.path.insert(0, str(DEMO_DIR / "server"))
 
 write_config = importlib.import_module("demo.repos").write_config
 webhook_integration = importlib.import_module("demo.repos").webhook_integration
+Seeder = importlib.import_module("demo.seed").Seeder
 create_fixture_server = importlib.import_module("demo.webhook_fixture").create_fixture_server
 present_record = importlib.import_module("demo.integration_facade")._present_record
 
@@ -46,10 +47,10 @@ def test_demo_webhook_fixture_serves_provider_sample_issues() -> None:
     with running_fixture() as server:
         base = f"http://127.0.0.1:{server.server_port}"
         examples = {
-            "/api/jira/issues": ["JIRA-101", "JIRA-102"],
-            "/api/azure-devops/issues": ["ADO-201", "ADO-202"],
-            "/api/github/issues": ["GH-301", "GH-302"],
-            "/api/issues": ["PLN-1", "PLN-2"],
+            "/api/jira/issues": [f"JIRA-{number}" for number in range(101, 109)],
+            "/api/azure-devops/issues": [f"ADO-{number}" for number in range(201, 209)],
+            "/api/github/issues": [f"GH-{number}" for number in range(301, 309)],
+            "/api/issues": [f"PLN-{number}" for number in range(1, 9)],
         }
         responses = {
             path: httpx.get(f"{base}{path}")
@@ -61,10 +62,16 @@ def test_demo_webhook_fixture_serves_provider_sample_issues() -> None:
         assert response.status_code == 200
         issues = response.json()["issues"]
         assert [issue["key"] for issue in issues] == keys
-        assert [issue["kind"] for issue in issues] == ["feature", "bug"]
+        assert len({issue["key"] for issue in issues}) == 8
+        assert sum(issue["kind"] == "feature" for issue in issues) == 4
+        assert sum(issue["kind"] == "bug" for issue in issues) == 4
         assert all(issue["summary"] and issue["description"] for issue in issues)
         assert all(issue["html_url"].startswith("https://") for issue in issues)
-        assert "Acceptance criteria:" in issues[0]["description"]
+        assert all(
+            "Acceptance criteria:" in issue["description"]
+            for issue in issues
+            if issue["kind"] == "feature"
+        )
         assert len(issues[1]["description"]) < 100
 
 
@@ -109,6 +116,66 @@ def test_demo_facade_leaves_non_fixture_integrations_unchanged() -> None:
 
     assert present_record("payments-api", external_webhook.copy()) == external_webhook
     assert present_record("payments-api", native_jira.copy()) == native_jira
+
+
+def test_seed_refresh_removes_duplicate_sample_webhooks(monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture_base_url = "http://127.0.0.1:43210"
+    records: dict[str, list[dict[str, object]]] = {
+        "billing-engine-v2": [
+            {
+                **webhook_integration(
+                    "Azure DevOps Sample", "http://127.0.0.1:12345/api/azure-devops/issues"
+                ),
+                "secret_env": None,
+                "id": "ado-current",
+            },
+            {
+                **webhook_integration(
+                    "Azure DevOps Sample", "http://127.0.0.1:23456/api/azure-devops/issues"
+                ),
+                "secret_env": None,
+                "id": "ado-stale",
+            },
+        ],
+        "payments-api": [],
+    }
+
+    def fake_call(self: Seeder, method: str, path: str, **kwargs: object) -> object:
+        repo, _, suffix = path.removeprefix("/repos/").partition("/")
+        if method == "GET" and suffix == "integrations":
+            if kwargs.get("headers") == {"X-Stedra-Demo-Seed": "1"}:
+                return [record.copy() for record in records[repo]]
+            return [present_record(repo, record.copy()) for record in records[repo]]
+        if method == "PUT":
+            assert kwargs.get("headers") == {"X-Stedra-Demo-Seed": "1"}
+            integration_id = suffix.removeprefix("integrations/")
+            body = kwargs["json"]
+            records[repo] = [
+                {**body, "id": integration_id} if item["id"] == integration_id else item
+                for item in records[repo]
+            ]
+        elif method == "DELETE":
+            integration_id = suffix.removeprefix("integrations/")
+            records[repo] = [item for item in records[repo] if item["id"] != integration_id]
+        elif method == "POST":
+            body = kwargs["json"]
+            records[repo].append({**body, "id": f"created-{len(records[repo])}"})
+        return None
+
+    monkeypatch.setattr(Seeder, "call", fake_call)
+    seeder = Seeder("http://demo.invalid", fixture_base_url)
+    try:
+        seeder.configure_sample_integrations()
+    finally:
+        seeder.http.close()
+
+    azure_samples = [
+        item for item in records["billing-engine-v2"] if item["name"] == "Azure DevOps Sample"
+    ]
+    assert len(azure_samples) == 1
+    assert azure_samples[0]["config"]["url"] == (
+        f"{fixture_base_url}/api/azure-devops/issues"
+    )
 
 
 def test_env_script_uses_stedra_cli_and_rejects_legacy_home(tmp_path: Path) -> None:
@@ -268,12 +335,15 @@ def test_demo_server_assigns_ports_and_serves_project_webhook_integration(
             assert config["defaults"]["engine"] == "copilot"
             assert "integrations" not in config
             billing_fixtures = {
-                "Azure DevOps Sample": ("/api/azure-devops/issues", ["ADO-201", "ADO-202"]),
-                "Planning API": ("/api/issues", ["PLN-1", "PLN-2"]),
+                "Azure DevOps Sample": (
+                    "/api/azure-devops/issues",
+                    [f"ADO-{number}" for number in range(201, 209)],
+                ),
+                "Planning API": ("/api/issues", [f"PLN-{number}" for number in range(1, 9)]),
             }
             payments_fixtures = {
-                "Jira Sample": ("/api/jira/issues", ["JIRA-101", "JIRA-102"]),
-                "GitHub Sample": ("/api/github/issues", ["GH-301", "GH-302"]),
+                "Jira Sample": ("/api/jira/issues", [f"JIRA-{number}" for number in range(101, 109)]),
+                "GitHub Sample": ("/api/github/issues", [f"GH-{number}" for number in range(301, 309)]),
             }
             provider_presentations = {
                 "Jira Sample": (

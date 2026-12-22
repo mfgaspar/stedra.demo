@@ -57,7 +57,7 @@ it prints a table of keys and states, then `Ready`.
 
 `billing-engine-v2` owns `Azure DevOps Sample` and `Planning API` for billing and invoices.
 `payments-api` owns `Jira Sample` and `GitHub Sample` for charging and refunds. Each local
-fixture provides a feature with acceptance criteria and a brief bug for clarification. Jira,
+fixture provides four features with acceptance criteria and four bugs with repro steps. Jira,
 Azure DevOps, and GitHub samples appear with provider-style badges and reserved example
 configuration, marked **(demo webhook)**. Their database records remain webhook integrations;
 Test, backlog, review, and import still use the local fixture. No provider credentials are

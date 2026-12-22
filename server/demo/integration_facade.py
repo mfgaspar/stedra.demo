@@ -19,6 +19,7 @@ from stedra.repos import registry
 from demo.webhook_fixture import DEMO_WEBHOOK_HOST
 
 _DISPLAY_SUFFIX = " (demo webhook)"
+_DEMO_SEED_HEADER = "X-Stedra-Demo-Seed"
 _INTEGRATION_LIST = re.compile(r"^/repos/([^/]+)/integrations$")
 _INTEGRATION_UPDATE = re.compile(r"^/repos/([^/]+)/integrations/([^/]+)$")
 
@@ -147,6 +148,12 @@ def install_demo_integration_facade(app: FastAPI) -> None:
     async def demo_integration_facade(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
+        if request.headers.get(_DEMO_SEED_HEADER) == "1" and (
+            request.method == "GET" and _INTEGRATION_LIST.fullmatch(request.url.path)
+            or request.method == "PUT" and _INTEGRATION_UPDATE.fullmatch(request.url.path)
+        ):
+            return await call_next(request)
+
         update_match = _INTEGRATION_UPDATE.fullmatch(request.url.path)
         if request.method == "PUT" and update_match:
             repo, integration_id = update_match.groups()

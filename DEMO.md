@@ -463,8 +463,8 @@ output, not independent code assessments.
 Open **New → Import from upstream** in either project. In `billing-engine-v2`, choose
 **Azure DevOps Sample** for invoice filtering or **Planning API** for invoice CSV export.
 In `payments-api`, choose **Jira Sample** for charge retries or **GitHub Sample** for
-partial refunds. Each source pairs a feature with acceptance criteria and a deliberately
-brief bug report. These local webhook fixtures need no provider credentials.
+partial refunds. Each source provides four feature requests with acceptance criteria and four
+bugs with clear repro steps. These local webhook fixtures need no provider credentials.
 
 Select both example issues and choose **Review selected**. The feature should be assessed as
 Ready and imported immediately; the bug should be marked **Needs discussion** without being

@@ -1,9 +1,12 @@
 /home/
 /todo-lite/
 
-# compose: local state
-/.compose/runs/
-/.compose/tmp/
+# Stedra: local state
+/.agents
+/.claude
+/.github
+/.stedra/runs/
+/.stedra/tmp/
 .DS_Store
 /docs/superpowers
 /server/demo/__pycache__

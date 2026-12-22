@@ -17,6 +17,8 @@ from demo.base import BILLING, PAYMENTS, TEST_COMMAND
 from demo.repos import webhook_integration
 from demo.webhook_fixture import DEMO_WEBHOOK_HOST
 
+_DEMO_SEED_HEADERS = {"X-Stedra-Demo-Seed": "1"}
+
 SAMPLE_INTEGRATIONS = {
     BILLING: {
         "Azure DevOps Sample": "/api/azure-devops/issues",
@@ -324,19 +326,34 @@ class Seeder:
         if self.fixture_base_url is None:
             return
         existing = {
-            repo: self.call("GET", f"/repos/{repo}/integrations") for repo in SAMPLE_INTEGRATIONS
+            repo: self.call(
+                "GET",
+                f"/repos/{repo}/integrations",
+                headers=_DEMO_SEED_HEADERS,
+            )
+            for repo in SAMPLE_INTEGRATIONS
         }
         for repo, fixtures in SAMPLE_INTEGRATIONS.items():
             path = f"/repos/{repo}/integrations"
             for name, endpoint in fixtures.items():
                 body = webhook_integration(name, f"{self.fixture_base_url}{endpoint}")
-                current = next(
-                    (item for item in existing[repo] if _matches_sample(item, name, endpoint)), None
-                )
+                matches = [
+                    item
+                    for item in existing[repo]
+                    if _matches_sample(item, name, endpoint)
+                ]
+                current = matches[0] if matches else None
                 if current is None:
                     self.call("POST", path, json=body)
                 else:
-                    self.call("PUT", f"{path}/{current['id']}", json=body)
+                    self.call(
+                        "PUT",
+                        f"{path}/{current['id']}",
+                        json=body,
+                        headers=_DEMO_SEED_HEADERS,
+                    )
+                    for duplicate in matches[1:]:
+                        self.call("DELETE", f"{path}/{duplicate['id']}")
 
         # Older demo homes put the payments samples in billing.
         for item in existing[BILLING]:
