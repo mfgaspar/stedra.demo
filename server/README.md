@@ -1,8 +1,9 @@
 # Demo server
 
 `demo_server.py` serves the **real** Stedra API (`create_app`) with scripted work-item runs,
-seeded data, and local webhook backlog fixtures. The scripted runs need no engine credentials;
-readiness review and clarification use a real Copilot or Claude drafting engine.
+seeded data, and local webhook backlog fixtures. Fixture readiness reviews are deterministic:
+features need acceptance criteria, and bugs need reproduction details and expected behavior.
+Other drafting and clarification use the configured Copilot or Claude engine.
 
 It is the command line only; the parts are in `demo/`: `base.py` (repo names, spec markers, the
 step context), `engine.py` (the fake engine and which script each skill gets), `features.py`
@@ -94,11 +95,10 @@ required only when using an API-token fallback.
 Priorities are mixed P0/P1/P2. The seeder approves the gates of items not meant to stop there
 (with a note, so `work_item_gate` audit rows exist).
 
-The fixture backlogs remain unimported at setup. Use **Review selected** to import each Ready
-feature, then **Continue clarification** to discuss its Needs discussion bug. The clarified
-proposal must be confirmed before that issue is imported. The standard demo `config.yml`
-selects Copilot as the server's drafting engine; direct server runs that omit
-`--real-engines` use the fake engine for work-item steps and cannot perform readiness review.
+The fixture backlogs remain unimported at setup. Use **Review selected** to import Ready
+features and clarify underspecified bugs such as `PLN-2`; these scripted checks do not call a
+live model. Other drafting requests use the standard demo `config.yml` Copilot engine. Direct
+server runs that omit `--real-engines` use the fake engine for work-item steps.
 
 Without `--idle`, the slow items finish after 2 to 5 minutes; their slots then free up and the
 scheduler starts the two `auto` items, which stop at their review gate.

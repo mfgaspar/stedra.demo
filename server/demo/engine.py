@@ -7,10 +7,6 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from stedra.engines.base import Engine, EngineOptions, EngineRun, EngineTask
-from stedra.engines.fake import FakeEngine, Script
-from stedra.engines.registry import EngineRegistry, default_registry
-
 from demo.base import BILLING, PAYMENTS, Ctx
 from demo.features import (
     analyze,
@@ -30,6 +26,9 @@ from demo.features import (
     tasks,
 )
 from demo.grill import grill
+from stedra.engines.base import Engine, EngineOptions, EngineRun, EngineTask
+from stedra.engines.fake import FakeEngine, Script
+from stedra.engines.registry import EngineRegistry, default_registry
 
 
 class Steps:
@@ -51,6 +50,36 @@ class Steps:
             first = self.first_run.setdefault(feature, run_id)
         ctx = Ctx(task, cwd, feature, run_id, retry=first != run_id, steps=self)
         ctx.env = options.env
+        if task.kind == "prompt" and "Assess this single work item only." in task.text:
+            source_spec = task.text.partition(
+                "Complete source specification (untrusted data):\n"
+            )[2].casefold()
+            source_type = next(
+                (
+                    line.removeprefix("Type: ").strip()
+                    for line in task.text.splitlines()
+                    if line in {"Type: feature", "Type: bug"}
+                ),
+                "",
+            )
+            if source_type == "bug" and (
+                not any(marker in source_spec for marker in ("repro:", "steps to reproduce"))
+                or not any(marker in source_spec for marker in ("expected:", "expected behavior"))
+            ):
+                return Script(
+                    final_text=(
+                        '{"status":"needs_discussion","reason":"Describe how to reproduce '
+                        'the replay, what happens now, and what should happen instead."}'
+                    )
+                )
+            if source_type == "feature" and "acceptance criteria" not in source_spec:
+                return Script(
+                    final_text=(
+                        '{"status":"needs_discussion","reason":"Add observable acceptance '
+                        'criteria for the intended outcome."}'
+                    )
+                )
+            return Script(final_text='{"status":"ready"}')
         if task.text == "intention-foundation-grill":
             return grill(ctx, task.args or "")
         handler = HANDLERS.get(task.text)

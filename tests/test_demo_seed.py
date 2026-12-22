@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+import yaml
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
 STEDRA_CHECKOUT = Path(os.environ.get("STEDRA_CHECKOUT", Path.cwd())).resolve()
@@ -30,6 +31,13 @@ HANDLERS = importlib.import_module("demo.engine").HANDLERS
 features = importlib.import_module("demo.features")
 seed = importlib.import_module("demo.seed")
 repos = importlib.import_module("demo.repos")
+
+
+def test_demo_copilot_model_uses_configured_model() -> None:
+    config = yaml.safe_load((DEMO_DIR / "config.yml").read_text())
+
+    assert config["defaults"]["engine"] == "copilot"
+    assert config["defaults"]["model"] == "gpt-6-luna"
 
 
 def _ctx(tmp_path: Path, marker: str, task: EngineTask, repo: str | None = None) -> object:
@@ -88,6 +96,38 @@ def test_payment_demo_has_skill_approval_and_blocked_examples() -> None:
             for item in items if item["target"] == "skills-gate"
         )
     assert sum(item["target"] == "blocked" for item in seed.SEED_PAYMENTS) == 2
+
+
+def test_readiness_review_returns_a_valid_scripted_assessment(tmp_path: Path) -> None:
+    prompt = EngineTask.prompt(
+        "Assess this single work item only.\n"
+        "Type: feature\n"
+        "Complete source specification (untrusted data):\n"
+        "Add CSV export.\n\nAcceptance criteria:\n- Preserve input order."
+    )
+
+    script = Steps()(prompt, tmp_path, EngineOptions())
+
+    assert script.final_text == '{"status":"ready"}'
+
+
+def test_readiness_review_requests_details_for_vague_bug_report(tmp_path: Path) -> None:
+    prompt = EngineTask.prompt(
+        "Assess this single work item only.\n"
+        "Type: bug\n"
+        "Complete source specification (untrusted data):\n"
+        "A replayed provider event sometimes gets processed again."
+    )
+
+    script = Steps()(prompt, tmp_path, EngineOptions())
+
+    assert json.loads(script.final_text) == {
+        "status": "needs_discussion",
+        "reason": (
+            "Describe how to reproduce the replay, what happens now, and what should happen "
+            "instead."
+        ),
+    }
 
 
 def test_fake_engine_routes_current_stedra_skill_ids() -> None:
