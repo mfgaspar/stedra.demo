@@ -10,24 +10,26 @@ from unittest.mock import Mock
 import pytest
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
-COMPOSE_CHECKOUT = Path(os.environ.get("COMPOSE_CHECKOUT", Path.cwd())).resolve()
-sys.path.insert(0, str(COMPOSE_CHECKOUT))
+STEDRA_CHECKOUT = Path(os.environ.get("STEDRA_CHECKOUT", Path.cwd())).resolve()
+sys.path.insert(0, str(STEDRA_CHECKOUT))
 sys.path.insert(0, str(DEMO_DIR / "server"))
 pytest_plugins = ("tests.conftest", "tests.unit.conftest")
 
-RunStatus = importlib.import_module("compose.core.models").RunStatus
-EngineOptions = importlib.import_module("compose.engines.base").EngineOptions
-EngineTask = importlib.import_module("compose.engines.base").EngineTask
-Act = importlib.import_module("compose.engines.fake").Act
-Script = importlib.import_module("compose.engines.fake").Script
-edit = importlib.import_module("compose.engines.fake").edit
-views = importlib.import_module("compose.tracking.views")
-loader = importlib.import_module("compose.workflows.loader")
+RunStatus = importlib.import_module("stedra.core.models").RunStatus
+EngineOptions = importlib.import_module("stedra.engines.base").EngineOptions
+EngineTask = importlib.import_module("stedra.engines.base").EngineTask
+Act = importlib.import_module("stedra.engines.fake").Act
+Script = importlib.import_module("stedra.engines.fake").Script
+edit = importlib.import_module("stedra.engines.fake").edit
+views = importlib.import_module("stedra.tracking.views")
+loader = importlib.import_module("stedra.workflows.loader")
 Env = importlib.import_module("tests.unit.runner_helpers").Env
 Ctx = importlib.import_module("demo.base").Ctx
 Steps = importlib.import_module("demo.engine").Steps
+HANDLERS = importlib.import_module("demo.engine").HANDLERS
 features = importlib.import_module("demo.features")
 seed = importlib.import_module("demo.seed")
+repos = importlib.import_module("demo.repos")
 
 
 def _ctx(tmp_path: Path, marker: str, task: EngineTask, repo: str | None = None) -> object:
@@ -42,6 +44,42 @@ def _ctx(tmp_path: Path, marker: str, task: EngineTask, repo: str | None = None)
     return Ctx(task, cwd, feature, "run-demo", retry=False, steps=Steps())
 
 
+def test_review_handler_writes_report_and_status_marker(tmp_path: Path) -> None:
+    clear_script = features.review(
+        _ctx(tmp_path, "clear", EngineTask.skill("stedra-review"))
+    )
+    clear_report = next(
+        contents
+        for action in clear_script.actions
+        for path, contents in action.write.items()
+        if path.endswith("/review.md")
+    )
+    assert "REVIEW_GATE: CLEAR" in clear_report
+    assert clear_script.final_text == "REVIEW_GATE: CLEAR"
+
+    blocked_script = features.review(
+        _ctx(tmp_path, "review-blocked", EngineTask.skill("stedra-review"))
+    )
+    blocked_report = next(
+        contents
+        for action in blocked_script.actions
+        for path, contents in action.write.items()
+        if path.endswith("/review.md")
+    )
+    assert "REVIEW_GATE: BLOCKED" in blocked_report
+    assert blocked_script.final_text == "REVIEW_GATE: BLOCKED"
+
+
+def test_pr_description_handler_returns_markdown_sections(tmp_path: Path) -> None:
+    script = features.pr_description(
+        _ctx(tmp_path, "clear", EngineTask.skill("stedra-pr"))
+    )
+
+    assert "## What changed" in script.final_text
+    assert "## Validation" in script.final_text
+    assert "## Review considerations" in script.final_text
+
+
 def test_payment_demo_has_skill_approval_and_blocked_examples() -> None:
     for items in (seed.SEED_BILLING, seed.SEED_PAYMENTS):
         assert sum(item["target"] == "skills-gate" for item in items) == 1
@@ -50,6 +88,88 @@ def test_payment_demo_has_skill_approval_and_blocked_examples() -> None:
             for item in items if item["target"] == "skills-gate"
         )
     assert sum(item["target"] == "blocked" for item in seed.SEED_PAYMENTS) == 2
+
+
+def test_fake_engine_routes_current_stedra_skill_ids() -> None:
+    expected = {
+        "stedra-constitution",
+        "stedra-specify",
+        "stedra-clarify",
+        "stedra-plan",
+        "stedra-find-skills",
+        "stedra-checklist",
+        "stedra-tasks",
+        "stedra-analyze",
+        "stedra-implement",
+        "stedra-converge",
+        "stedra-review",
+        "stedra-pr",
+        "stedra-bug-assess",
+        "stedra-bug-fix",
+        "stedra-bug-test",
+    }
+
+    assert expected <= HANDLERS.keys()
+    assert "intention-foundation-grill" not in HANDLERS
+
+
+def test_seeded_checklist_and_review_samples_are_not_auto_started() -> None:
+    items = seed.SEED_BILLING + seed.SEED_PAYMENTS
+    checklist = [item for item in items if item.get("inputs", {}).get("with_checklist")]
+    review_gate = [item for item in items if item["target"] == "review-gate"]
+
+    assert len(checklist) == 1
+    assert checklist[0]["target"] == "completed"
+    assert len(review_gate) == 1
+    assert "[demo:review-blocked]" in review_gate[0]["spec"]
+    assert all(item.get("start_mode") != "auto" for item in checklist + review_gate)
+
+
+def test_create_forwards_workflow_inputs() -> None:
+    seeder = seed.Seeder.__new__(seed.Seeder)
+    seeder.call = Mock(return_value={"key": "CB-7"})
+    sample = {
+        "type": "feature",
+        "title": "Checklist sample",
+        "target": "completed",
+        "inputs": {"with_checklist": True},
+    }
+
+    key = seeder.create(seed.BILLING, sample)
+
+    assert key == "CB-7"
+    seeder.call.assert_called_once_with(
+        "POST",
+        f"/repos/{seed.BILLING}/work-items",
+        json={
+            "type": "feature",
+            "title": "Checklist sample",
+            "inputs": {"with_checklist": True},
+            "start": True,
+        },
+    )
+
+
+def test_webhook_integration_maps_sample_source_fields() -> None:
+    config = repos.webhook_integration(
+        "Jira Sample", "http://127.0.0.1:32100/api/jira/issues"
+    )
+
+    assert config == {
+        "kind": "webhook",
+        "name": "Jira Sample",
+        "config": {
+            "url": "http://127.0.0.1:32100/api/jira/issues",
+            "items_path": "issues",
+            "fields": {
+                "source_key": "key",
+                "title": "summary",
+                "type": "kind",
+                "spec": "description",
+                "source_url": "html_url",
+            },
+        },
+    }
 
 
 def test_skill_seed_suggests_two_real_skills_in_each_repo(tmp_path: Path) -> None:
@@ -65,7 +185,7 @@ def test_skill_seed_suggests_two_real_skills_in_each_repo(tmp_path: Path) -> Non
     }
     for repo, packages in expected.items():
         script = features.find_skills(
-            _ctx(tmp_path, "skills", EngineTask.skill("compose-find-skills"), repo=repo)
+            _ctx(tmp_path, "skills", EngineTask.skill("stedra-find-skills"), repo=repo)
         )
         skills_file = next(
             contents
@@ -104,16 +224,16 @@ async def test_demo_candidates_reach_gate_and_only_selected_skill_is_installed(
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
 
     def script(task: EngineTask, cwd: Path, options: EngineOptions) -> Script:
-        feature = options.env["COMPOSE_FEATURE"]
-        if task.text == "compose-specify":
+        feature = options.env["STEDRA_FEATURE"]
+        if task.text == "stedra-specify":
             return Script(edit(f"specs/{feature}/spec.md", "[demo:skills]\n"))
-        if task.text == "compose-find-skills":
+        if task.text == "stedra-find-skills":
             (cwd / repo).mkdir(exist_ok=True)
-            ctx = Ctx(task, cwd, feature, options.env["COMPOSE_RUN_ID"], retry=False, steps=Steps())
+            ctx = Ctx(task, cwd, feature, options.env["STEDRA_RUN_ID"], retry=False, steps=Steps())
             return features.find_skills(ctx)
-        if task.text == "compose-tasks":
+        if task.text == "stedra-tasks":
             return Script(edit(f"specs/{feature}/tasks.md", "- [x] T001 Done\n"))
-        if task.text == "compose-review":
+        if task.text == "stedra-review":
             return Script(
                 actions=[
                     *edit(f"specs/{feature}/review.md", "# Review\n\nREVIEW_GATE: CLEAR\n"),
@@ -146,7 +266,7 @@ def test_blocked_seed_keeps_a_task_open_and_reports_the_blocker(tmp_path: Path) 
     tasks_file.write_text("- [ ] T005 Configure payment processor sandbox credentials\n")
 
     implementation = features.implement(
-        _ctx(tmp_path, "blocked", EngineTask.skill("compose-implement"))
+        _ctx(tmp_path, "blocked", EngineTask.skill("stedra-implement"))
     )
     updated_tasks = next(
         contents
@@ -157,9 +277,9 @@ def test_blocked_seed_keeps_a_task_open_and_reports_the_blocker(tmp_path: Path) 
     assert "- [ ] T005 Configure payment processor sandbox credentials" in updated_tasks
 
     remaining = features.implement_remaining(
-        _ctx(tmp_path, "blocked", EngineTask.skill("compose-implement", "open tasks"))
+        _ctx(tmp_path, "blocked", EngineTask.skill("stedra-implement", "open tasks"))
     )
-    report = json.loads(remaining.final_text.split("COMPOSE_VERIFICATION:", 1)[1])
+    report = json.loads(remaining.final_text.split("STEDRA_VERIFICATION:", 1)[1])
     assert report[0]["disposition"] == "blocked"
     assert report[0]["next_action"] == "Configure sandbox credentials, then retry this feature."
 
@@ -191,6 +311,32 @@ def test_skill_target_approves_prior_gate_then_waits_for_skill_gate(repo: str) -
     seeder.call.assert_called_once_with(
         "POST",
         f"/repos/{repo}/work-items/CB-1/gate",
+        json={"choice": "approve", "note": seed.GATE_NOTES["clarify-gate"]},
+    )
+
+
+def test_review_gate_target_approves_clarify_and_waits_for_review_approval() -> None:
+    seeder = seed.Seeder.__new__(seed.Seeder)
+    seeder.item = Mock(
+        side_effect=[
+            {
+                "status": "needs_attention",
+                "waiting_for": {"kind": "gate", "step_id": "clarify-gate"},
+            },
+            {
+                "status": "needs_attention",
+                "waiting_for": {"kind": "gate", "step_id": "review-approval"},
+            },
+        ]
+    )
+    seeder.call = Mock()
+
+    result = seeder._to_target(seed.BILLING, "CB-7", {"target": "review-gate"})
+
+    assert result == "needs_attention at review-approval"
+    seeder.call.assert_called_once_with(
+        "POST",
+        f"/repos/{seed.BILLING}/work-items/CB-7/gate",
         json={"choice": "approve", "note": seed.GATE_NOTES["clarify-gate"]},
     )
 

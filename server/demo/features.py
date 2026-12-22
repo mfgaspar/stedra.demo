@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import textwrap
 
-from compose.engines.fake import Act, Script
+from stedra.engines.fake import Act, Script
+
 from demo import base
 from demo.base import TEST_COMMAND, Ctx
 from demo.repos import CONSTITUTION
@@ -14,7 +15,7 @@ from demo.repos import CONSTITUTION
 def constitution(c: Ctx) -> Script:
     body = CONSTITUTION
     return Script(
-        [c.read_file("README.md"), c.write(".compose/memory/constitution.md", body), c.cost()],
+        [c.read_file("README.md"), c.write(".stedra/memory/constitution.md", body), c.cost()],
         final_text="Constitution written.",
     )
 
@@ -403,7 +404,7 @@ def implement_remaining(c: Ctx) -> Script:
                 c.cost(0.05, 0.2),
             ],
             final_text=(
-                'COMPOSE_VERIFICATION: [{"task_id":"T005","disposition":"blocked",'
+                'STEDRA_VERIFICATION: [{"task_id":"T005","disposition":"blocked",'
                 '"reason":"Payment processor sandbox credentials are unavailable.",'
                 '"next_action":"Configure sandbox credentials, then retry this feature."}]'
             ),
@@ -560,4 +561,79 @@ def bug_test(c: Ctx) -> Script:
             c.cost(0.02, 0.1),
         ],
         final_text="The regression test passes and nothing else broke.\n\nRESULT: verified",
+    )
+
+
+def review(c: Ctx) -> Script:
+    blocked = c.mode == "review-blocked"
+    marker = "REVIEW_GATE: BLOCKED" if blocked else "REVIEW_GATE: CLEAR"
+    outcome = (
+        "A scripted high-severity finding is included to demonstrate the review-approval gate."
+        if blocked
+        else "No blocking findings in this scripted demonstration."
+    )
+    report = textwrap.dedent(f"""\
+        # Code review: {c.title()}
+
+        **Sample:** This is scripted demo output, not an independent code assessment.
+
+        ## Summary
+
+        Review outcome: {"approval required" if blocked else "clear to continue"}.
+        {outcome}
+
+        ## Findings
+
+        - {"High: scripted finding for the review-gate example." if blocked else "No blocking findings."}
+
+        ## Scores
+
+        These illustrative demo scores are not measured risk or production evidence.
+
+        - Code quality score: 80/100
+        - Overall risk score: 20/100
+        - Blast radius score: 20/100
+        - Production disruption risk score: 20/100
+
+        {marker}
+        """)
+    return Script(
+        [
+            c.read_file(f"{c.dir}/spec.md"),
+            c.write(f"{c.dir}/review.md", report),
+            c.say(
+                "Scripted review written; the run will wait for approval."
+                if blocked
+                else "Scripted review is clear to continue."
+            ),
+            c.cost(0.03, 0.1),
+        ],
+        final_text=marker,
+    )
+
+
+def pr_description(c: Ctx) -> Script:
+    body = textwrap.dedent(f"""\
+        ## What changed
+
+        Demonstrates the completed **{c.title()}** workflow in the local demo project.
+
+        ## Validation
+
+        This is scripted sample output; no independent tests were run for
+        this demo item.
+
+        ## Review considerations
+
+        The scripted code-review step completed. The sample repository has no
+        GitHub origin, so the pull-request step records a safe skip instead of
+        pushing or opening a PR.
+        """)
+    return Script(
+        [
+            c.read_file(f"{c.dir}/spec.md"),
+            c.say("Preparing the sample pull-request description."),
+            c.cost(0.02, 0.08),
+        ],
+        final_text=body,
     )

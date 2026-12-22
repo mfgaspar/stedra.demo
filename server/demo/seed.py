@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import threading
@@ -13,6 +14,37 @@ from typing import Any
 import httpx
 
 from demo.base import BILLING, PAYMENTS, TEST_COMMAND
+from demo.repos import webhook_integration
+from demo.webhook_fixture import DEMO_WEBHOOK_HOST
+
+SAMPLE_INTEGRATIONS = {
+    BILLING: {
+        "Azure DevOps Sample": "/api/azure-devops/issues",
+        "Planning API": "/api/issues",
+    },
+    PAYMENTS: {
+        "Jira Sample": "/api/jira/issues",
+        "GitHub Sample": "/api/github/issues",
+    },
+}
+
+
+def _matches_sample(integration: dict[str, Any], name: str, endpoint: str) -> bool:
+    if (
+        integration["kind"] != "webhook"
+        or integration["name"] != name
+        or integration["secret_env"] is not None
+    ):
+        return False
+    config = integration["config"]
+    url = config.get("url")
+    pattern = rf"http://{re.escape(DEMO_WEBHOOK_HOST)}:[0-9]+{re.escape(endpoint)}"
+    return (
+        isinstance(url, str)
+        and re.fullmatch(pattern, url) is not None
+        and config == webhook_integration(name, url)["config"]
+    )
+
 
 SEED_BILLING: list[dict[str, Any]] = [
     # target: completed
@@ -41,6 +73,24 @@ SEED_BILLING: list[dict[str, Any]] = [
         "target": "completed",
         "spec": "Verify the Stripe-Signature header on every payment webhook with HMAC-SHA256 "
         "and the endpoint secret; reject events older than 5 minutes.",
+    },
+    {
+        "type": "feature",
+        "title": "Review-ready invoice export",
+        "priority": "P2",
+        "target": "completed",
+        "inputs": {"with_checklist": True},
+        "spec": "Add a requirements checklist for a downloadable invoice export, then "
+        "complete the feature and demonstrate code review and pull-request "
+        "preparation.",
+    },
+    {
+        "type": "feature",
+        "title": "Demonstrate the blocked code-review gate",
+        "priority": "P1",
+        "target": "review-gate",
+        "spec": "Demonstrate the review-approval gate in the sample workflow. "
+        "[demo:review-blocked]",
     },
     # target: started (slow)
     {
@@ -235,8 +285,9 @@ GATE_NOTES = {
 
 
 class Seeder:
-    def __init__(self, base: str) -> None:
+    def __init__(self, base: str, fixture_base_url: str | None = None) -> None:
         self.base = base
+        self.fixture_base_url = fixture_base_url
         self.http = httpx.Client(base_url=base, timeout=30)
         self.rows: list[tuple[str, str, str, str, str]] = []
         self.lock = threading.Lock()
@@ -262,11 +313,37 @@ class Seeder:
             self.call("POST", "/repos", json={"path": str(path), "name": name})
             self.call("PUT", f"/repos/{name}/settings",
                       json={"test_command": TEST_COMMAND, "default_engine": "claude"})  # fmt: skip
+        self.configure_sample_integrations()
         for email, role in (("ana.silva@example.com", "tech_lead"),
                             ("rui.costa@example.com", "member")):  # fmt: skip
             self.call("PUT", f"/repos/{BILLING}/members/{email}", json={"role": role})
         self.call("PUT", f"/repos/{PAYMENTS}/members/ana.silva@example.com",
                   json={"role": "superuser"})  # fmt: skip
+
+    def configure_sample_integrations(self) -> None:
+        if self.fixture_base_url is None:
+            return
+        existing = {
+            repo: self.call("GET", f"/repos/{repo}/integrations") for repo in SAMPLE_INTEGRATIONS
+        }
+        for repo, fixtures in SAMPLE_INTEGRATIONS.items():
+            path = f"/repos/{repo}/integrations"
+            for name, endpoint in fixtures.items():
+                body = webhook_integration(name, f"{self.fixture_base_url}{endpoint}")
+                current = next(
+                    (item for item in existing[repo] if _matches_sample(item, name, endpoint)), None
+                )
+                if current is None:
+                    self.call("POST", path, json=body)
+                else:
+                    self.call("PUT", f"{path}/{current['id']}", json=body)
+
+        # Older demo homes put the payments samples in billing.
+        for item in existing[BILLING]:
+            name = item["name"]
+            endpoint = SAMPLE_INTEGRATIONS[PAYMENTS].get(name)
+            if endpoint is not None and _matches_sample(item, name, endpoint):
+                self.call("DELETE", f"/repos/{BILLING}/integrations/{item['id']}")
 
     def item(self, repo: str, key: str) -> dict[str, Any]:
         found: dict[str, Any] = self.call("GET", f"/repos/{repo}/work-items/{key}")
@@ -305,6 +382,8 @@ class Seeder:
             item = self.item(repo, key)
             status, waiting = item["status"], item["waiting_for"]
             if waiting and waiting["kind"] == "gate" and target != "gate":
+                if target == "review-gate" and waiting["step_id"] == "review-approval":
+                    return f"{status} at {waiting['step_id']}"
                 if (
                     target == "skills-gate"
                     and status == "needs_attention"
@@ -383,15 +462,6 @@ class Seeder:
             self.call("PUT", "/server/settings", json={"capacity": 2})
             for spec in SEED_AUTO:
                 self.drive(BILLING, self.create(BILLING, spec), spec)
-        if self.call("GET", "/server")["sample_data"]:  # import needs the sample backlog
-            imported = self.call(
-                "POST", f"/repos/{BILLING}/work-items/import",
-                json={"provider": "jira", "source_keys": ["ENG-102", "ENG-105"]},
-            )  # fmt: skip
-            for item in imported:
-                self.rows.append(
-                    (BILLING, item["key"], item["type"], item["title"], "pending (jira)")
-                )
         self.summary(time.monotonic() - started)
 
     def summary(self, seconds: float) -> None:
@@ -411,13 +481,24 @@ def seed_safely(
     remake: tuple[Any, Any, Path] | None = None,
     settle: bool = False,
     then: Callable[[bool], None] | None = None,
+    fixture_base_url: str | None = None,
 ) -> None:
     """Seed; then ``then(ok)`` (say, stop the server)."""
     ok = False
     try:
-        Seeder(base).run(repos, items=items, remake=remake, settle=settle)
+        Seeder(base, fixture_base_url).run(repos, items=items, remake=remake, settle=settle)
         ok = True
     except Exception as exc:  # the server keeps running
         print(f"seeding failed: {exc}", file=sys.stderr, flush=True)
     if then is not None:
         then(ok)
+
+
+def sync_sample_integrations_safely(base: str, fixture_base_url: str) -> None:
+    """Refresh the demo webhook URLs for an existing home."""
+    try:
+        seeder = Seeder(base, fixture_base_url)
+        seeder.wait_up()
+        seeder.configure_sample_integrations()
+    except Exception as exc:  # the server keeps running
+        print(f"sample integration setup failed: {exc}", file=sys.stderr, flush=True)

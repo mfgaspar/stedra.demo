@@ -9,9 +9,6 @@ import time
 from pathlib import Path
 
 import yaml
-from pydantic import AnyHttpUrl
-
-from compose.core.config import BacklogHook
 
 from .base import CORS
 
@@ -210,7 +207,7 @@ BILLING_FILES: list[tuple[str, dict[str, str]]] = [
                     _seen.add(event["id"])
                     return True
                 '''),
-            ".compose/memory/constitution.md": CONSTITUTION,
+            ".stedra/memory/constitution.md": CONSTITUTION,
         },
     ),
 ]
@@ -246,7 +243,7 @@ PAYMENTS_FILES: list[tuple[str, dict[str, str]]] = [
     ),
     (
         "SEPA direct debit method",
-        {".compose/memory/constitution.md": CONSTITUTION.replace("Billing Engine", "Payments")},
+        {".stedra/memory/constitution.md": CONSTITUTION.replace("Billing Engine", "Payments")},
     ),
 ]
 
@@ -276,9 +273,9 @@ def make_repo(root: Path, commits: list[tuple[str, dict[str, str]]]) -> Path:
 
 def write_config(home: Path) -> None:
     config = {
-        "defaults": {"engine": "fake"},
+        "defaults": {"engine": "copilot"},
         "server": {
-            "name": "compose demo",
+            "name": "Stedra demo",
             "cors_origins": CORS,
         },
         "notifications": {"enabled": False},
@@ -286,16 +283,19 @@ def write_config(home: Path) -> None:
     (home / "config.yml").write_text(yaml.safe_dump(config, sort_keys=False))
 
 
-def planning_hook(url: str) -> BacklogHook:
-    return BacklogHook(
-        id="planning",
-        name="Planning API",
-        url=AnyHttpUrl(url),
-        items_path="issues",
-        fields={
-            "source_key": "key",
-            "title": "summary",
-            "type": "kind",
-            "spec": "description",
+def webhook_integration(name: str, url: str) -> dict[str, object]:
+    return {
+        "kind": "webhook",
+        "name": name,
+        "config": {
+            "url": url,
+            "items_path": "issues",
+            "fields": {
+                "source_key": "key",
+                "title": "summary",
+                "type": "kind",
+                "spec": "description",
+                "source_url": "html_url",
+            },
         },
-    )
+    }

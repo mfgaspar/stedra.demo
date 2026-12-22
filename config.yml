@@ -4,4 +4,4 @@ defaults:
   engine: copilot
 server:
   cors_origins: [http://localhost:5173, http://127.0.0.1:5173] # the web demo's origins
-  sample_data: true # sample Jira/ADO/GitHub backlogs and placeholder test counts
+  sample_data: true # placeholder test counts for completed work items

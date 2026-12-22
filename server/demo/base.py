@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from compose.engines.base import EngineTask, Usage
-from compose.engines.fake import Act
+from stedra.engines.base import EngineTask, Usage
+from stedra.engines.fake import Act
 
 if TYPE_CHECKING:
     from demo.engine import Steps
@@ -19,7 +19,7 @@ BILLING = "billing-engine-v2"
 PAYMENTS = "payments-api"
 TEST_COMMAND = "python3 -m unittest discover -q"
 CORS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"]
-MARK = re.compile(r"\[demo:(gate|fail|unconverged|slow|skills|blocked)\]")
+MARK = re.compile(r"\[demo:(gate|fail|unconverged|slow|skills|blocked|review-blocked)\]")
 IDLE = False  # set by --idle: slow steps wait forever
 
 

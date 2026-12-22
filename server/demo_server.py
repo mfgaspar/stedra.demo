@@ -1,10 +1,10 @@
-"""Serve the real compose API with a scripted fake engine and seeded data.
+"""Serve the real Stedra API with a scripted fake engine and seeded data.
 
     uv run python "$DEMO_DIR/server/demo_server.py" [--port PORT] [--home DIR]
                                                     [--no-seed] [--idle] [--sample-data]
                                                     [--real-engines] [--seed-only]
 
-Builds a fresh COMPOSE_HOME (a temp dir unless --home names one), two demo git repos
+Builds a fresh STEDRA_HOME (a temp dir unless --home names one), two demo git repos
 (``billing-engine-v2`` and ``payments-api``), and serves ``create_app`` with a FakeEngine
 registered as ``fake``, ``claude`` and ``copilot``. Once the server is up, a background thread
 seeds work items in every status through the HTTP API. No sign-in: every request acts as
@@ -44,12 +44,13 @@ import demo.base
 import uvicorn
 from demo.base import BILLING, PAYMENTS
 from demo.engine import registry
-from demo.repos import BILLING_FILES, PAYMENTS_FILES, make_repo, planning_hook, write_config
-from demo.seed import seed_safely
+from demo.integration_facade import install_demo_integration_facade
+from demo.repos import BILLING_FILES, PAYMENTS_FILES, make_repo, write_config
+from demo.seed import seed_safely, sync_sample_integrations_safely
 from demo.webhook_fixture import DEMO_WEBHOOK_HOST, create_fixture_server
-
-from compose.api.app import create_app
-from compose.core.home import HOME_ENV, ensure_home
+from stedra.api.app import create_app
+from stedra.core.home import HOME_ENV, ensure_home
+from stedra.workitems.integrations.config import ALLOW_LOCAL_WEBHOOKS_ENV
 
 DEFAULT_API_PORT = 8765
 
@@ -64,13 +65,13 @@ def main() -> None:
         help=f"API port (default: {DEFAULT_API_PORT}; --seed-only uses an available port)",
     )
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--home", type=Path, help="COMPOSE_HOME to use (default: a temp dir)")
+    parser.add_argument("--home", type=Path, help="STEDRA_HOME to use (default: a temp dir)")
     parser.add_argument("--no-seed", action="store_true", help="serve the repos without items")
     parser.add_argument("--idle", action="store_true", help="slow (started) items never finish")
     parser.add_argument(
         "--sample-data",
         action="store_true",
-        help="serve the sample backlogs and scores (compose serve --sample-data)",
+        help="enable placeholder test scores (sted serve --sample-data)",
     )
     parser.add_argument(
         "--real-engines",
@@ -94,7 +95,14 @@ def main() -> None:
     demo.base.IDLE = args.idle
 
     temp = args.home is None
-    root = Path(tempfile.mkdtemp(prefix="compose-demo-")) if temp else args.home.resolve()
+    root = Path(tempfile.mkdtemp(prefix="stedra-demo-")) if temp else args.home.resolve()
+    legacy_database = root / "compose.db"
+    if legacy_database.exists():
+        parser.error(
+            f"Legacy demo database found at {legacy_database}; it is incompatible with the "
+            "current Stedra database baseline. Back up anything you need, stop the demo, "
+            "then run ./reset.sh and ./setup.sh. No files were changed."
+        )
     fresh = not (root / "config.yml").exists()
     os.environ[HOME_ENV] = str(root)
     home = ensure_home(root)
@@ -107,19 +115,23 @@ def main() -> None:
     if args.seed_only and temp:
         parser.error("--seed-only needs --home")
     if args.seed_only:
-        os.environ["COMPOSE_NOTIFY"] = "0"  # no desktop notification for every seeded run
+        os.environ["STEDRA_NOTIFY"] = "0"  # no desktop notification for every seeded run
     port = args.port if args.port is not None else (0 if args.seed_only else DEFAULT_API_PORT)
     refresh = args.seed_only and not fresh
     failed = False
     fixture_server = None
     fixture_thread = None
     api_socket = None
+    previous_local_webhooks = os.environ.get(ALLOW_LOCAL_WEBHOOKS_ENV)
+    os.environ.pop(ALLOW_LOCAL_WEBHOOKS_ENV, None)
     try:
-        if not args.seed_only:
+        if not args.seed_only or args.sample_data:
             try:
                 fixture_server = create_fixture_server()
             except OSError as exc:
                 parser.error(f"Cannot start demo webhook fixture: {exc}")
+        if fixture_server is not None:
+            os.environ[ALLOW_LOCAL_WEBHOOKS_ENV] = "1"
         try:
             api_socket = socket.create_server((args.host, port))
         except OSError as exc:
@@ -136,8 +148,8 @@ def main() -> None:
         api_port = api_socket.getsockname()[1]
         base = f"http://{args.host}:{api_port}"
         engines = registry(real_engines=args.real_engines, home=root)
-        hook = (
-            planning_hook(f"http://{DEMO_WEBHOOK_HOST}:{fixture_server.server_port}/api/issues")
+        fixture_base_url = (
+            f"http://{DEMO_WEBHOOK_HOST}:{fixture_server.server_port}"
             if fixture_server is not None
             else None
         )
@@ -145,8 +157,8 @@ def main() -> None:
             home,
             engines=engines,
             sample_data=args.sample_data or None,
-            backlog_hook_override=hook,
         )
+        install_demo_integration_facade(app)
         server = uvicorn.Server(
             uvicorn.Config(
                 app, host=args.host, port=api_port, log_level=args.log_level,
@@ -159,11 +171,11 @@ def main() -> None:
             failed = not ok
             server.should_exit = True
 
-        print(f"compose demo server on {base}  (COMPOSE_HOME={root})", flush=True)
+        print(f"Stedra demo server on {base}  (STEDRA_HOME={root})", flush=True)
         print(f"Add {base} as a server in the app (npm run dev); no sign-in needed.", flush=True)
         if fixture_server is not None:
             print(
-                f"Planning API fixture on http://{DEMO_WEBHOOK_HOST}:{fixture_server.server_port}",
+                f"Local backlog fixtures on {fixture_base_url}",
                 flush=True,
             )
             fixture_thread = threading.Thread(
@@ -181,16 +193,27 @@ def main() -> None:
                     "remake": (BILLING_FILES, PAYMENTS_FILES, root) if refresh else None,
                     "settle": args.seed_only,
                     "then": stop if args.seed_only else None,
+                    "fixture_base_url": fixture_base_url,
                 },
                 daemon=True,
             )
             seed.start()
         else:
             print(f"Serving {root} as it is (already set up). Ctrl-C stops.")
+            if fixture_base_url is not None:
+                threading.Thread(
+                    target=sync_sample_integrations_safely,
+                    args=(base, fixture_base_url),
+                    daemon=True,
+                ).start()
         server.run(sockets=[api_socket])
     except KeyboardInterrupt:
         pass
     finally:
+        if previous_local_webhooks is None:
+            os.environ.pop(ALLOW_LOCAL_WEBHOOKS_ENV, None)
+        else:
+            os.environ[ALLOW_LOCAL_WEBHOOKS_ENV] = previous_local_webhooks
         if api_socket is not None:
             api_socket.close()
         if fixture_server is not None:

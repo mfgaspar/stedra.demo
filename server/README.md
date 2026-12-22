@@ -1,20 +1,22 @@
 # Demo server
 
-`demo_server.py` serves the **real** compose API (`create_app`) with a scripted fake engine and
-seeded data, so the app can be developed without Dex, Claude or Copilot.
+`demo_server.py` serves the **real** Stedra API (`create_app`) with scripted work-item runs,
+seeded data, and local webhook backlog fixtures. The scripted runs need no engine credentials;
+readiness review and clarification use a real Copilot or Claude drafting engine.
 
 It is the command line only; the parts are in `demo/`: `base.py` (repo names, spec markers, the
 step context), `engine.py` (the fake engine and which script each skill gets), `features.py`
-(feature and bug skills), `repos.py` (the two demo git repos and server config), and `seed.py`
+(feature, bug, code-review and PR-description steps), `repos.py` (the two demo git repos and
+server config), and `seed.py`
 (the work items it seeds).
 
-Run these commands from the Compose checkout after sourcing the demo checkout's `env.sh`. Set
-`COMPOSE_CHECKOUT` if the Compose checkout is not at the default sibling path.
+Run these commands from the Stedra checkout after sourcing the demo checkout's `env.sh`. Set
+`STEDRA_CHECKOUT` if the Stedra checkout is not at the default sibling path.
 
 ```sh
 uv run python "$DEMO_DIR/server/demo_server.py"                 # prefers 8765, prints both actual ports
 uv run python "$DEMO_DIR/server/demo_server.py" --idle          # started items never finish (tests)
-uv run python "$DEMO_DIR/server/demo_server.py" --sample-data   # sample backlogs, import and scores
+uv run python "$DEMO_DIR/server/demo_server.py" --sample-data   # placeholder scores
 uv run python "$DEMO_DIR/server/demo_server.py" --log-level debug  # verbose server logging
 ```
 
@@ -22,10 +24,10 @@ uv run python "$DEMO_DIR/server/demo_server.py" --log-level debug  # verbose ser
 |---|---|---|
 | `--port N` | `8765` when serving; available port with `--seed-only` | preferred API port; if 8765 is occupied, the demo selects an available port. `0` explicitly requests an available port |
 | `--host H` | `127.0.0.1` | address to bind |
-| `--home DIR` | a temp dir | the `COMPOSE_HOME` to use. A temp home is deleted on exit; a `--home` is kept, and when it already holds a `config.yml` it is served as it is (no new repos, no seeding) |
+| `--home DIR` | a temp dir | the `STEDRA_HOME` to use. A temp home is deleted on exit; a `--home` is kept, and when it already holds a `config.yml` it is served as it is (no new repos, no seeding). An old `compose.db` is rejected; back up wanted files, then use the demo's `./reset.sh` and `./setup.sh` |
 | `--no-seed` | off | register the repos (with settings and members) but create no work items |
 | `--idle` | off | `[demo:slow]` items wait forever, so `started` items stay started |
-| `--sample-data` | off | serve sample data, as `compose serve --sample-data`: the sample Jira / Azure DevOps / GitHub backlogs, import from them, and a placeholder test matrix on completed items. Without it the backlog is empty (`connected: false`), import is 409 and items have no `scores`. Current-branch Git assessments are available independently of this flag. On a kept `--home` it applies on every start (`server.sample_data` in its `config.yml` works too) |
+| `--sample-data` | off | add a placeholder test matrix to completed items. Local webhook backlogs are configured independently in ordinary server mode; `--seed-only` starts their fixture when this flag is set. Current-branch Git assessments are also independent. On a kept `--home` the score setting applies on every start (`server.sample_data` in its `config.yml` works too) |
 | `--real-engines` | off | only `billing-engine-v2` and `payments-api` get the fake engine; any other repo registered in the home runs the real Claude / Copilot engines (the demo kit's `serve.sh` serves its `todo-lite` this way, from the home `setup.sh` seeded) |
 | `--seed-only` | off | with `--home`: make the two demo repos and their seeded items there (replacing earlier ones; other repos are kept), then exit. Uses an available API port by default so an open app connected to port 8765 cannot attach to the temporary seeder. Nothing is left running or `auto`: the slow items stay `pending`, so serving that home later starts no run on its own. The demo kit's `setup.sh` uses it with `--real-engines` and `--sample-data` |
 | `--log-level` | `warning` | Uvicorn log level: `critical`, `error`, `warning`, `info`, `debug`, or `trace`; use `--log-level debug` for verbose server logs |
@@ -35,9 +37,10 @@ it prints a table of keys and states, then `Ready`.
 
 ## What it sets up
 
-- `config.yml`: `defaults.engine: fake`, `server.cors_origins` for `http://localhost:5173`,
+- `config.yml`: `defaults.engine: copilot`, `server.cors_origins` for `http://localhost:5173`,
   `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off.
-  The local Planning API REST webhook is added in memory while the server runs.
+  Four local sample backlogs are registered as project-owned webhook integrations in the demo
+  database. Integration records and their ephemeral URLs are not stored in `config.yml`.
   No `auth.issuer`, so there is no sign-in: every request acts as `local`, an Admin
   (`GET /server` says `auth.enabled: false`).
 - Two git repos in `<home>/demo-repos/`, registered as projects:
@@ -52,25 +55,50 @@ it prints a table of keys and states, then `Ready`.
   `ana.silva@example.com` is Superuser of `payments-api`.
 - The fake engine is registered as `fake`, `claude` and `copilot`.
 
-The `Planning API` webhook is a deterministic local fixture on an available port. The demo
-server prints its URL and starts it alongside the Compose API; it returns `PLN-1` (feature) and
-`PLN-2` (bug) for the import flow. `--seed-only` does not start the fixture; the provider is
-added when the server runs. Ctrl-C closes both listeners. Existing `config.yml` files with a
-stale `planning` hook are overridden in memory, not rewritten.
+`billing-engine-v2` owns `Azure DevOps Sample` and `Planning API` for billing and invoices.
+`payments-api` owns `Jira Sample` and `GitHub Sample` for charging and refunds. Each local
+fixture provides a feature with acceptance criteria and a brief bug for clarification. Jira,
+Azure DevOps, and GitHub samples appear with provider-style badges and reserved example
+configuration, marked **(demo webhook)**. Their database records remain webhook integrations;
+Test, backlog, review, and import still use the local fixture. No provider credentials are
+used, and these samples do not exercise native adapters. Editing the illustrative provider
+fields is rejected, but sample names can be changed. Planning API remains visibly a webhook.
+The demo server opts in to HTTP only for its literal loopback fixture address. Setup creates or
+refreshes the four project integration records when the fixture port changes; it does not
+import their issues. On restart, only old copies of the payments fixtures that still match
+the built-in loopback configuration are removed from billing. Custom connections and imported
+work items are kept. `--seed-only` starts the fixture when `--sample-data` is enabled; ordinary
+server mode starts it independently of the placeholder test-matrix setting. Ctrl-C closes both
+listeners. Readiness assessment and clarification require the configured Copilot/Claude engine
+and normal local authentication, and may incur model cost. The fixtures themselves make no
+external provider requests.
+
+To demonstrate a native provider instead, create its connection in Project settings and
+authenticate on the Stedra server host: Jira can use `acli`, Azure DevOps `az`, and GitHub
+`gh`; otherwise use a `STEDRA_INTEGRATION_...` environment variable referenced by `secret_env`.
+Authentication on a user's desktop is not forwarded to a remote server. Jira account email is
+required only when using an API-token fallback.
 
 ## Seeded work items
 
 | status | items (billing-engine-v2 unless noted) |
 |---|---|
-| `pending` | 2 manual (a feature and a bug), 2 `auto` (created last, when the slow runs fill both slots), with `--sample-data` 2 imported from the sample Jira backlog (`ENG-102`, `ENG-105`), 1 in payments-api |
+| `pending` | 2 manual billing items, 2 `auto` (manualized by `--seed-only`), 1 in payments-api |
 | `started` | a feature in `implement` and a bug in `fix`, both `[demo:slow]` |
-| `needs_attention` | 2 billing features at `clarify-gate`, one feature in each repo at `skills-gate` with 2 selectable skills, a feature and a bug whose engine failed, a payments-api bug at `review-assessment` |
+| `needs_attention` | 2 billing features at `clarify-gate`, one feature in each repo at `skills-gate` with 2 selectable skills, one billing feature at `review-approval`, a feature and a bug whose engine failed, a payments-api bug at `review-assessment` |
 | `stopped` | one paused by a person (`paused by local`), one aborted with a reason |
-| `completed` | 2 features (one on copilot) and a bug, plus one in payments-api |
+| `completed` | 3 features (one on copilot, one with a checklist and clear review) and a bug, plus one in payments-api |
 | `buggy` | a feature and a bug that fail at `converged-check` |
+| `blocked` | 2 payments-api features waiting for payment-processor sandbox credentials |
 
 Priorities are mixed P0/P1/P2. The seeder approves the gates of items not meant to stop there
 (with a note, so `work_item_gate` audit rows exist).
+
+The fixture backlogs remain unimported at setup. Use **Review selected** to import each Ready
+feature, then **Continue clarification** to discuss its Needs discussion bug. The clarified
+proposal must be confirmed before that issue is imported. The standard demo `config.yml`
+selects Copilot as the server's drafting engine; direct server runs that omit
+`--real-engines` use the fake engine for work-item steps and cannot perform readiness review.
 
 Without `--idle`, the slow items finish after 2 to 5 minutes; their slots then free up and the
 scheduler starts the two `auto` items, which stop at their review gate.
@@ -91,10 +119,16 @@ reads it back from the feature's `spec.md` / `assessment.md`):
 
 Every feature run waits at `clarify-gate` and every bug run at `review-assessment` (that is the
 real workflow): answer the gate from the app (the work item API no longer takes
-`skip_clarify`; `compose run automated -i skip_clarify=true` still does). Each step streams a few messages, tool
+`skip_clarify`; `sted run automated -i skip_clarify=true` still does). Each step streams a few messages, tool
 calls (`Read`, `Grep`, `Bash`, `Write`, `Edit`) with outputs, writes files
 (`specs/NNN-name/spec.md`, `plan.md`, `tasks.md`, code and tests) and reports usage
 ($0.02 to $0.40 per step), with 0.3 to 1.2 s pauses.
+
+The **Review-ready invoice export** sample enables `with_checklist`, then runs through scripted
+clear review and PR-description preparation. Since the sample repo has no GitHub origin, the
+typed pull-request step records the real workflow's safe no-origin skip. **Demonstrate the
+blocked code-review gate** approves its clarify review and stops at `review-approval`; both
+review reports are explicitly labeled scripted demo output.
 
 The skills gates are **Reconcile subscription webhook invoices** in `billing-engine-v2`
 (Stripe integration and Python unittest) and **Idempotent payment webhook retries** in
@@ -108,7 +142,7 @@ reseeded on ordinary restart; use a fresh demo home to see the new examples.
 
 Open **Intention Foundation** from the `billing-engine-v2` project and start with an intention.
 The fake engine runs a short scripted Grill (`demo/grill.py`): each turn settles one thing, writes
-a Foundation document under `.intention/` and asks the next question as a card. Compose then
+a Foundation document under `.intention/` and asks the next question as a card. Stedra then
 regenerates `.intention/index.md`, the panel shows the "not on main yet" warning, and **Publish
 to main** merges them. With `--real-engines` the Grill on any repo runs the real Claude or
 Copilot SDK (the skill and templates are installed into its worktree).
@@ -126,9 +160,9 @@ curl -s "$B/repos/billing-engine-v2/grill" | jq '.session, .events'
 
 ## Fixtures
 
-The Compose checkout's `app/dev/fixtures/` holds generic app-test data: real responses from a
+The Stedra checkout's `app/dev/fixtures/` holds generic app-test data: real responses from a
 seeded demo server with sample data on (paths under the temp home are replaced with
-`/home/demo/.compose`). To regenerate them:
+`/home/demo/.stedra`). To regenerate them:
 
 ```sh
 uv run python "$DEMO_DIR/server/demo_server.py" --idle --sample-data   # wait for "Ready"

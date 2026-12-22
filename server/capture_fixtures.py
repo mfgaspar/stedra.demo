@@ -4,7 +4,7 @@
     uv run python "$DEMO_DIR/server/capture_fixtures.py" \
         --url URL_PRINTED_BY_DEMO_SERVER [--out DIR]
 
-Writes the Compose checkout's app/dev/fixtures/*.json (and sse-sample.txt, the first lines of
+Writes the Stedra checkout's app/dev/fixtures/*.json (and sse-sample.txt, the first lines of
 a live event stream).
 """
 
@@ -22,7 +22,7 @@ import httpx
 REPO = "billing-engine-v2"
 STATUSES = ("pending", "started", "stopped", "needs_attention", "completed", "buggy")
 SSE_LINES = 30
-PLACEHOLDER = "/home/demo/.compose"
+PLACEHOLDER = "/home/demo/.stedra"
 
 
 def main() -> None:
@@ -30,8 +30,8 @@ def main() -> None:
     parser.add_argument("--url", required=True, help="URL printed by the running demo server")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    compose_checkout = Path(os.environ.get("COMPOSE_CHECKOUT", Path.cwd())).resolve()
-    out: Path = args.out or compose_checkout / "app" / "dev" / "fixtures"
+    stedra_checkout = Path(os.environ.get("STEDRA_CHECKOUT", Path.cwd())).resolve()
+    out: Path = args.out or stedra_checkout / "app" / "dev" / "fixtures"
     out.mkdir(parents=True, exist_ok=True)
     http = httpx.Client(base_url=args.url, timeout=30)
 
@@ -40,7 +40,7 @@ def main() -> None:
         r.raise_for_status()
         return r.json()
 
-    # the demo's temp COMPOSE_HOME shows up in paths; fixtures get a stable placeholder
+    # the demo's temp STEDRA_HOME shows up in paths; fixtures get a stable placeholder
     demo_root = str(Path(get("/repos")[0]["path"]).parents[1])
     roots = sorted({demo_root, demo_root.removeprefix("/private")}, key=len, reverse=True)
 

@@ -20,11 +20,13 @@ import pytest
 import yaml
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
-COMPOSE_CHECKOUT = Path(os.environ.get("COMPOSE_CHECKOUT", Path.cwd())).resolve()
+STEDRA_CHECKOUT = Path(os.environ.get("STEDRA_CHECKOUT", Path.cwd())).resolve()
 sys.path.insert(0, str(DEMO_DIR / "server"))
 
 write_config = importlib.import_module("demo.repos").write_config
+webhook_integration = importlib.import_module("demo.repos").webhook_integration
 create_fixture_server = importlib.import_module("demo.webhook_fixture").create_fixture_server
+present_record = importlib.import_module("demo.integration_facade")._present_record
 
 
 @contextmanager
@@ -40,27 +42,30 @@ def running_fixture(port: int = 0) -> Iterator[ThreadingHTTPServer]:
         thread.join(timeout=2)
 
 
-def test_demo_webhook_fixture_serves_static_issues() -> None:
+def test_demo_webhook_fixture_serves_provider_sample_issues() -> None:
     with running_fixture() as server:
-        response = httpx.get(f"http://127.0.0.1:{server.server_port}/api/issues")
+        base = f"http://127.0.0.1:{server.server_port}"
+        examples = {
+            "/api/jira/issues": ["JIRA-101", "JIRA-102"],
+            "/api/azure-devops/issues": ["ADO-201", "ADO-202"],
+            "/api/github/issues": ["GH-301", "GH-302"],
+            "/api/issues": ["PLN-1", "PLN-2"],
+        }
+        responses = {
+            path: httpx.get(f"{base}{path}")
+            for path in examples
+        }
 
-    assert response.status_code == 200
-    assert response.json() == {
-        "issues": [
-            {
-                "key": "PLN-1",
-                "summary": "Add CSV export",
-                "kind": "feature",
-                "description": "Allow finance to export invoices as CSV.",
-            },
-            {
-                "key": "PLN-2",
-                "summary": "Fix duplicate invoice",
-                "kind": "bug",
-                "description": "Avoid creating a second invoice for a retried payment.",
-            },
-        ]
-    }
+    for path, keys in examples.items():
+        response = responses[path]
+        assert response.status_code == 200
+        issues = response.json()["issues"]
+        assert [issue["key"] for issue in issues] == keys
+        assert [issue["kind"] for issue in issues] == ["feature", "bug"]
+        assert all(issue["summary"] and issue["description"] for issue in issues)
+        assert all(issue["html_url"].startswith("https://") for issue in issues)
+        assert "Acceptance criteria:" in issues[0]["description"]
+        assert len(issues[1]["description"]) < 100
 
 
 def test_demo_webhook_fixture_rejects_unknown_paths_and_methods() -> None:
@@ -90,53 +95,126 @@ def test_write_config_does_not_persist_a_webhook_port(tmp_path: Path) -> None:
     assert "port" not in config["server"]
 
 
-def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
+def test_demo_facade_leaves_non_fixture_integrations_unchanged() -> None:
+    external_webhook = {
+        "kind": "webhook",
+        "name": "External backlog",
+        "config": {"url": "https://backlog.example.test/issues"},
+    }
+    native_jira = {
+        "kind": "jira",
+        "name": "Live Jira",
+        "config": {"base_url": "https://customer.atlassian.net", "project_key": "APP"},
+    }
+
+    assert present_record("payments-api", external_webhook.copy()) == external_webhook
+    assert present_record("payments-api", native_jira.copy()) == native_jira
+
+
+def test_env_script_uses_stedra_cli_and_rejects_legacy_home(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    executable = checkout / ".venv" / "bin" / "sted"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("#!/bin/sh\n")
+    executable.chmod(0o755)
+    home = tmp_path / "home"
+    env = {
+        **os.environ,
+        "STEDRA_CHECKOUT": str(checkout),
+        "STEDRA_HOME": str(home),
+        "DEMO_ENV": str(DEMO_DIR / "env.sh"),
+    }
+
+    sourced = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$DEMO_ENV"; result=$?; printf "sted=%s\\n" "$(command -v sted)"; exit "$result"',
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert sourced.returncode == 0, sourced.stderr
+    assert f"sted={executable}" in sourced.stdout
+    assert f"STEDRA_HOME={home}" in sourced.stdout
+
+    home.mkdir()
+    legacy_db = home / "compose.db"
+    legacy_db.write_bytes(b"old demo store")
+    rejected = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$DEMO_ENV"; exit $?',
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert rejected.returncode != 0
+    assert "run ./reset.sh and ./setup.sh" in rejected.stderr
+    assert legacy_db.read_bytes() == b"old demo store"
+
+
+def test_env_script_reports_missing_sted_cli(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    home = tmp_path / "home"
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    env = {
+        **os.environ,
+        "PATH": f"{empty_bin}:/usr/bin:/bin",
+        "STEDRA_CHECKOUT": str(checkout),
+        "STEDRA_HOME": str(home),
+        "DEMO_ENV": str(DEMO_DIR / "env.sh"),
+    }
+
+    result = subprocess.run(
+        ["bash", "-c", 'source "$DEMO_ENV"; exit $?'],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "sted not found" in result.stderr
+
+
+def test_demo_server_rejects_legacy_compose_database(tmp_path: Path) -> None:
+    legacy_db = tmp_path / "compose.db"
+    legacy_db.write_bytes(b"old demo store")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(DEMO_DIR / "server" / "demo_server.py"),
+            "--home",
+            str(tmp_path),
+            "--no-seed",
+        ],
+        cwd=STEDRA_CHECKOUT,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "Legacy demo database found" in result.stderr
+    assert "./reset.sh and ./setup.sh" in result.stderr
+    assert legacy_db.read_bytes() == b"old demo store"
+    assert not (tmp_path / "stedra.db").exists()
+
+
+def test_demo_server_assigns_ports_and_serves_project_webhook_integration(
     tmp_path: Path,
 ) -> None:
     config_path = tmp_path / "config.yml"
-    config_path.write_text(
-        yaml.safe_dump(
-            {
-                "server": {
-                    "backlog_hooks": [
-                        {
-                            "id": "planning",
-                            "name": "Planning API",
-                            "url": "http://127.0.0.1:1/api/issues",
-                            "items_path": "issues",
-                            "fields": {
-                                "source_key": "key",
-                                "title": "summary",
-                                "type": "kind",
-                                "spec": "description",
-                            },
-                        }
-                    ]
-                }
-            }
-        )
-    )
-    original_config = config_path.read_text()
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
-    (repo / "README.md").write_text("# Test repo\n")
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.name=Demo",
-            "-c",
-            "user.email=demo@example.test",
-            "commit",
-            "-qm",
-            "Initial",
-        ],
-        cwd=repo,
-        check=True,
-    )
-    root = COMPOSE_CHECKOUT
+    root = STEDRA_CHECKOUT
     preferred_port = socket.socket()
     try:
         preferred_port.bind(("127.0.0.1", 8765))
@@ -151,6 +229,7 @@ def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
             str(DEMO_DIR / "server" / "demo_server.py"),
             "--home",
             str(tmp_path),
+            "--no-seed",
         ],
         cwd=root,
         stdout=subprocess.PIPE,
@@ -169,9 +248,9 @@ def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
             if not chunk:
                 break
             output += chunk
-            if match := re.search(rb"compose demo server on http://127\.0\.0\.1:(\d+)", output):
+            if match := re.search(rb"Stedra demo server on http://127\.0\.0\.1:(\d+)", output):
                 api_port = int(match.group(1))
-            if match := re.search(rb"Planning API fixture on http://127\.0\.0\.1:(\d+)", output):
+            if match := re.search(rb"Local backlog fixtures on http://127\.0\.0\.1:(\d+)", output):
                 fixture_port = int(match.group(1))
         assert api_port and fixture_port and api_port != fixture_port, output[-500:]
         assert api_port != 8765
@@ -185,25 +264,254 @@ def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
                     time.sleep(0.1)
             else:
                 pytest.fail("Demo API never became ready")
-            assert (
-                client.get(f"http://127.0.0.1:{fixture_port}/api/issues").json()["issues"][0]["key"]
-                == "PLN-1"
+            config = yaml.safe_load(config_path.read_text())
+            assert config["defaults"]["engine"] == "copilot"
+            assert "integrations" not in config
+            billing_fixtures = {
+                "Azure DevOps Sample": ("/api/azure-devops/issues", ["ADO-201", "ADO-202"]),
+                "Planning API": ("/api/issues", ["PLN-1", "PLN-2"]),
+            }
+            payments_fixtures = {
+                "Jira Sample": ("/api/jira/issues", ["JIRA-101", "JIRA-102"]),
+                "GitHub Sample": ("/api/github/issues", ["GH-301", "GH-302"]),
+            }
+            provider_presentations = {
+                "Jira Sample": (
+                    "jira",
+                    {
+                        "base_url": "https://jira.example.test",
+                        "project_key": "DEMO",
+                        "bug_issue_types": ["Bug"],
+                    },
+                ),
+                "Azure DevOps Sample": (
+                    "azure_devops",
+                    {
+                        "organization": "demo-org",
+                        "project": "billing-engine-v2",
+                        "bug_work_item_types": ["Bug"],
+                    },
+                ),
+                "GitHub Sample": (
+                    "github",
+                    {
+                        "owner": "demo-org",
+                        "repo": "payments-api",
+                        "state": "open",
+                        "bug_labels": ["bug"],
+                    },
+                ),
+            }
+            projects = {"billing-engine-v2": billing_fixtures, "payments-api": payments_fixtures}
+            registered = {}
+            sample_imported_key = None
+            for repo, fixtures in projects.items():
+                repo_url = f"http://127.0.0.1:{api_port}/repos/{repo}"
+                for _ in range(50):
+                    response = client.get(f"{repo_url}/integrations")
+                    if response.status_code == 200 and len(response.json()) >= 2:
+                        break
+                    time.sleep(0.1)
+                response.raise_for_status()
+                integrations = {
+                    item["name"].removesuffix(" (demo webhook)"): item
+                    for item in response.json()
+                }
+                assert set(integrations) == set(fixtures)
+                registered[repo] = integrations
+                for name, (route, keys) in fixtures.items():
+                    integration = integrations[name]
+                    if name in provider_presentations:
+                        expected_kind, expected_config = provider_presentations[name]
+                        assert integration["kind"] == expected_kind
+                        assert integration["config"] == expected_config
+                        assert "(demo webhook)" in integration["name"]
+                        edited = client.put(
+                            f"{repo_url}/integrations/{integration['id']}",
+                            json={
+                                "kind": expected_kind,
+                                "name": (
+                                    "Billing tracker"
+                                    if name == "Jira Sample"
+                                    else integration["name"]
+                                ),
+                                "config": expected_config,
+                                "secret_env": None,
+                            },
+                        )
+                        edited.raise_for_status()
+                        assert edited.json()["kind"] == expected_kind
+                        assert edited.json()["config"] == expected_config
+                        assert edited.json()["name"] == (
+                            "Billing tracker (demo webhook)"
+                            if name == "Jira Sample"
+                            else integration["name"]
+                        )
+                        if name == "Jira Sample":
+                            rejected_edit = client.put(
+                                f"{repo_url}/integrations/{integration['id']}",
+                                json={
+                                    "kind": expected_kind,
+                                    "name": integration["name"],
+                                    "config": {**expected_config, "project_key": "LIVE"},
+                                    "secret_env": None,
+                                },
+                            )
+                            assert rejected_edit.status_code == 422
+                    else:
+                        assert integration["kind"] == "webhook"
+                        assert integration["config"]["url"] == (
+                            f"http://127.0.0.1:{fixture_port}{route}"
+                        )
+                    params = {"provider": integration["id"]}
+                    backlog = client.get(f"{repo_url}/backlog", params=params)
+                    assert backlog.status_code == 200, backlog.text
+                    assert [item["source_key"] for item in backlog.json()["items"]] == keys
+                    tested = client.post(
+                        f"{repo_url}/integrations/{integration['id']}/test"
+                    )
+                    tested.raise_for_status()
+                    assert tested.json() == {"ok": True}
+                    assert all(
+                        item["source_url"].startswith("https://")
+                        for item in backlog.json()["items"]
+                    )
+                    imported_keys = client.get(f"{repo_url}/backlog/imported", params=params)
+                    imported_keys.raise_for_status()
+                    assert imported_keys.json() == []
+                    if name == "Jira Sample":
+                        imported_sample = client.post(
+                            f"{repo_url}/work-items/import",
+                            json={
+                                "provider": integration["id"],
+                                "source_keys": ["JIRA-101"],
+                            },
+                        )
+                        assert imported_sample.status_code == 201, imported_sample.text
+                        sample_imported_key = imported_sample.json()[0]["key"]
+            assert "backlog_hooks" not in yaml.safe_load(config_path.read_text())["server"]
+            billing_url = f"http://127.0.0.1:{api_port}/repos/billing-engine-v2"
+            legacy_ids = {}
+            for name, (route, _) in payments_fixtures.items():
+                legacy = client.post(
+                    f"{billing_url}/integrations",
+                    json=webhook_integration(name, f"http://127.0.0.1:{fixture_port}{route}"),
+                )
+                legacy.raise_for_status()
+                legacy_ids[name] = legacy.json()["id"]
+            custom_url = "https://backlog.example.test/api/issues"
+            custom = client.post(
+                f"{billing_url}/integrations",
+                json=webhook_integration("Jira Sample", custom_url),
             )
-            added = client.post(
-                f"http://127.0.0.1:{api_port}/repos",
-                json={"path": str(repo), "name": "fixture-test"},
+            custom.raise_for_status()
+            custom_id = custom.json()["id"]
+            listed_custom = client.get(f"{billing_url}/integrations")
+            listed_custom.raise_for_status()
+            custom_record = next(item for item in listed_custom.json() if item["id"] == custom_id)
+            assert custom_record["kind"] == "webhook"
+            assert custom_record["config"]["url"] == custom_url
+            imported = client.post(
+                f"{billing_url}/work-items/import",
+                json={"provider": legacy_ids["Jira Sample"], "source_keys": ["JIRA-101"]},
             )
-            assert added.status_code == 201, added.text
-            backlog = client.get(
-                f"http://127.0.0.1:{api_port}/repos/fixture-test/backlog",
-                params={"provider": "planning"},
+            assert imported.status_code == 201, imported.text
+            imported_key = imported.json()[0]["key"]
+
+        process.terminate()
+        process.wait(timeout=5)
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                str(DEMO_DIR / "server" / "demo_server.py"),
+                "--home",
+                str(tmp_path),
+                "--no-seed",
+            ],
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        api_port = fixture_port = None
+        output = b""
+        assert process.stdout is not None
+        deadline = time.monotonic() + 15
+        while (api_port is None or fixture_port is None) and time.monotonic() < deadline:
+            ready, _, _ = select.select([process.stdout], [], [], 1)
+            if not ready:
+                continue
+            chunk = os.read(process.stdout.fileno(), 4096)
+            if not chunk:
+                break
+            output += chunk
+            if match := re.search(rb"Stedra demo server on http://127\.0\.0\.1:(\d+)", output):
+                api_port = int(match.group(1))
+            if match := re.search(rb"Local backlog fixtures on http://127\.0\.0\.1:(\d+)", output):
+                fixture_port = int(match.group(1))
+        assert api_port and fixture_port, output[-500:]
+        with httpx.Client(timeout=2) as client:
+            expected_records = {}
+            for repo, fixtures in projects.items():
+                for name, (route, _) in fixtures.items():
+                    if name in provider_presentations:
+                        expected_records[registered[repo][name]["id"]] = provider_presentations[name]
+                    else:
+                        expected_records[registered[repo][name]["id"]] = (
+                            "webhook",
+                            {
+                                "url": f"http://127.0.0.1:{fixture_port}{route}",
+                                "items_path": "issues",
+                                "fields": {
+                                    "source_key": "key",
+                                    "title": "summary",
+                                    "type": "kind",
+                                    "spec": "description",
+                                    "source_url": "html_url",
+                                },
+                            },
+                        )
+            expected_records[custom_id] = ("webhook", None)
+            for _ in range(50):
+                try:
+                    responses = {
+                        repo: client.get(f"http://127.0.0.1:{api_port}/repos/{repo}/integrations")
+                        for repo in projects
+                    }
+                    if all(response.status_code == 200 for response in responses.values()):
+                        refreshed = {
+                            item["id"]: item
+                            for response in responses.values()
+                            for item in response.json()
+                        }
+                        if all(
+                            integration_id in refreshed
+                            and refreshed[integration_id]["kind"] == expected_kind
+                            and (
+                                expected_config is None
+                                or refreshed[integration_id]["config"] == expected_config
+                            )
+                            for integration_id, (expected_kind, expected_config)
+                            in expected_records.items()
+                        ):
+                            break
+                except httpx.ConnectError:
+                    pass
+                time.sleep(0.1)
+            else:
+                pytest.fail("The split sample integrations did not refresh and retire old copies")
+            assert set(legacy_ids.values()).isdisjoint(refreshed)
+            saved = client.get(
+                f"http://127.0.0.1:{api_port}/repos/billing-engine-v2/work-items/{imported_key}"
             )
-            assert backlog.status_code == 200, backlog.text
-            assert [item["source_key"] for item in backlog.json()["items"]] == [
-                "PLN-1",
-                "PLN-2",
-            ]
-        assert config_path.read_text() == original_config
+            saved.raise_for_status()
+            assert saved.json()["source_key"] == "JIRA-101"
+            assert sample_imported_key is not None
+            sample_saved = client.get(
+                f"http://127.0.0.1:{api_port}/repos/payments-api/work-items/{sample_imported_key}"
+            )
+            sample_saved.raise_for_status()
+            assert sample_saved.json()["source_key"] == "JIRA-101"
     finally:
         if process.poll() is None:
             process.send_signal(signal.SIGINT)
@@ -226,7 +534,7 @@ def test_demo_server_assigns_ports_overrides_stale_hook_and_stops_both(
 
 
 def test_seed_only_does_not_bind_the_normal_api_port(tmp_path: Path) -> None:
-    root = COMPOSE_CHECKOUT
+    root = STEDRA_CHECKOUT
     result = subprocess.run(
         [
             sys.executable, "-u", str(DEMO_DIR / "server" / "demo_server.py"),
@@ -239,7 +547,7 @@ def test_seed_only_does_not_bind_the_normal_api_port(tmp_path: Path) -> None:
         check=True,
     )
 
-    match = re.search(r"compose demo server on http://127\.0\.0\.1:(\d+)", result.stdout)
+    match = re.search(r"Stedra demo server on http://127\.0\.0\.1:(\d+)", result.stdout)
     assert match, result.stdout
     assert int(match.group(1)) != 8765
     assert "Repos registered, no work items" in result.stdout

@@ -4,3 +4,7 @@
 # compose: local state
 /.compose/runs/
 /.compose/tmp/
+.DS_Store
+/docs/superpowers
+/server/demo/__pycache__
+/tests/__pycache__
