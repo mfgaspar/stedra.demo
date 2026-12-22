@@ -75,5 +75,6 @@ else
   (cd todo-lite && sted consolidation status)
 fi
 echo
-echo "Next, in each terminal tab:  source ./env.sh && cd todo-lite"
+echo "Start the server from the demo folder in one terminal: ./serve.sh"
+echo "In each project terminal, run: source ./env.sh && cd todo-lite and you are ready to run 'sted' CLI"
 echo "./serve.sh serves todo-lite and the two sample projects to the Desktop and Web apps."
