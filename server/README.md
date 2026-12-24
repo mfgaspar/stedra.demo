@@ -28,7 +28,7 @@ uv run python "$DEMO_DIR/server/demo_server.py" --log-level debug  # verbose ser
 | `--home DIR` | a temp dir | the `STEDRA_HOME` to use. A temp home is deleted on exit; a `--home` is kept, and when it already holds a `config.yml` it is served as it is (no new repos, no seeding). An old `compose.db` is rejected; back up wanted files, then use the demo's `./reset.sh` and `./setup.sh` |
 | `--no-seed` | off | register the repos (with settings and members) but create no work items |
 | `--idle` | off | `[demo:slow]` items wait forever, so `started` items stay started |
-| `--sample-data` | off | add a placeholder test matrix to completed items. Local webhook backlogs are configured independently in ordinary server mode; `--seed-only` starts their fixture when this flag is set. Current-branch Git assessments are also independent. On a kept `--home` the score setting applies on every start (`server.sample_data` in its `config.yml` works too) |
+| `--sample-data` | off | add a placeholder test matrix to completed items. Recorded test-command output is separate and comes from the run. Local webhook backlogs are configured independently in ordinary server mode; `--seed-only` starts their fixture when this flag is set. Current-branch Git assessments are also independent. On a kept `--home` the score setting applies on every start (`server.sample_data` in its `config.yml` works too) |
 | `--real-engines` | off | only `billing-engine-v2` and `payments-api` get the fake engine; any other repo registered in the home runs the real Claude / Copilot engines (the demo kit's `serve.sh` serves its `todo-lite` this way, from the home `setup.sh` seeded) |
 | `--seed-only` | off | with `--home`: make the two demo repos and their seeded items there (replacing earlier ones; other repos are kept), then exit. Uses an available API port by default so an open app connected to port 8765 cannot attach to the temporary seeder. Nothing is left running or `auto`: the slow items stay `pending`, so serving that home later starts no run on its own. The demo kit's `setup.sh` uses it with `--real-engines` and `--sample-data` |
 | `--log-level` | `warning` | Uvicorn log level: `critical`, `error`, `warning`, `info`, `debug`, or `trace`; use `--log-level debug` for verbose server logs |
@@ -49,7 +49,7 @@ it prints a table of keys and states, then `Ready`.
     webhooks, unittest tests) in four commits, with a constitution, so the constitution step is
     skipped.
   - `payments-api`: a smaller one.
-- Repo settings on both: `test_command: python3 -m unittest discover -q`,
+- Repo settings on both: `test_command: python3 -m unittest discover -v`,
   `default_engine: claude`. Server capacity 2 (set at the end of seeding).
 - Members of `billing-engine-v2` added by email (pending, as nobody signs in):
   `ana.silva@example.com` (Tech lead) and `rui.costa@example.com` (Member);
@@ -132,7 +132,10 @@ The **Review-ready invoice export** sample enables `with_checklist`, then runs t
 clear review and PR-description preparation. Since the sample repo has no GitHub origin, the
 typed pull-request step records the real workflow's safe no-origin skip. **Demonstrate the
 blocked code-review gate** approves its clarify review and stops at `review-approval`; both
-review reports are explicitly labeled scripted demo output.
+review reports are explicitly labeled scripted demo output. The completed invoice-export item
+shows four illustrative review scores. Its `python3 -m unittest discover -v` command records
+individual cases that open from the **Test execution matrix** groups; those results are separate
+from the placeholder matrix counts.
 
 The skills gates are **Reconcile subscription webhook invoices** in `billing-engine-v2`
 (Stripe integration and Python unittest) and **Idempotent payment webhook retries** in

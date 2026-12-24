@@ -456,7 +456,10 @@ In `billing-engine-v2`, **Review-ready invoice export** demonstrates the optiona
 clear review, PR-description preparation and the typed pull-request step. The local sample has
 no GitHub origin, so PR publication is safely skipped. **Demonstrate the blocked code-review
 gate** passes the clarify gate and pauses at review approval. Both reports are scripted demo
-output, not independent code assessments.
+output, not independent code assessments. Open the completed invoice-export item to show its
+four illustrative review scores. In the run's **Test execution matrix**, open **Unit tests** to
+inspect the recorded unittest command, individual cases and output. The matrix counts remain
+placeholder data; they are not derived from the recorded test results.
 
 The Audit trail also includes two clearly marked illustrative examples of Stedra switching from
 the requested coding agent to another one. `./setup.sh` seeds them again after `./reset.sh`;

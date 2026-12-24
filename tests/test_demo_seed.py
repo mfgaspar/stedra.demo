@@ -3,6 +3,9 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import Mock
@@ -27,6 +30,7 @@ loader = importlib.import_module("stedra.workflows.loader")
 audit = importlib.import_module("stedra.access.audit")
 Env = importlib.import_module("tests.unit.runner_helpers").Env
 Ctx = importlib.import_module("demo.base").Ctx
+TEST_COMMAND = importlib.import_module("demo.base").TEST_COMMAND
 Steps = importlib.import_module("demo.engine").Steps
 HANDLERS = importlib.import_module("demo.engine").HANDLERS
 features = importlib.import_module("demo.features")
@@ -64,6 +68,19 @@ def test_review_handler_writes_report_and_status_marker(tmp_path: Path) -> None:
         if path.endswith("/review.md")
     )
     assert "REVIEW_GATE: CLEAR" in clear_report
+    assert (
+        "These illustrative demo scores are not measured risk or production evidence."
+        in clear_report
+    )
+    assert all(
+        score in clear_report
+        for score in (
+            "Code quality score: 80/100",
+            "Overall risk score: 20/100",
+            "Blast radius score: 20/100",
+            "Production disruption risk score: 20/100",
+        )
+    )
     assert clear_script.final_text == "REVIEW_GATE: CLEAR"
 
     blocked_script = features.review(
@@ -76,7 +93,37 @@ def test_review_handler_writes_report_and_status_marker(tmp_path: Path) -> None:
         if path.endswith("/review.md")
     )
     assert "REVIEW_GATE: BLOCKED" in blocked_report
+    assert (
+        "These illustrative demo scores are not measured risk or production evidence."
+        in blocked_report
+    )
+    assert all(
+        score in blocked_report
+        for score in (
+            "Code quality score: 80/100",
+            "Overall risk score: 20/100",
+            "Blast radius score: 20/100",
+            "Production disruption risk score: 20/100",
+        )
+    )
     assert blocked_script.final_text == "REVIEW_GATE: BLOCKED"
+
+
+def test_sample_test_command_includes_individual_unittest_results(tmp_path: Path) -> None:
+    repo = repos.make_repo(tmp_path / "billing", repos.BILLING_FILES)
+    result = subprocess.run(
+        shlex.split(TEST_COMMAND),
+        cwd=repo,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    output = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert re.search(r"(?m)^test_\S+ \([^)]+\) \.\.\. ok$", output)
+    assert re.search(r"(?m)^Ran \d+ tests? in ", output)
+    assert TEST_COMMAND in (repo / "README.md").read_text()
 
 
 def test_pr_description_handler_returns_markdown_sections(tmp_path: Path) -> None:

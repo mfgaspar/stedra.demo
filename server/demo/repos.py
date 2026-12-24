@@ -45,7 +45,7 @@ BILLING_FILES: list[tuple[str, dict[str, str]]] = [
 
                 ## Run the tests
 
-                    python3 -m unittest discover -q
+                    python3 -m unittest discover -v
 
                 ## Layout
 
