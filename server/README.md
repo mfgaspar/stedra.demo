@@ -95,6 +95,8 @@ required only when using an API-token fallback.
 
 Priorities are mixed P0/P1/P2. The seeder approves the gates of items not meant to stop there
 (with a note, so `work_item_gate` audit rows exist).
+It also seeds two clearly marked illustrative engine-fallback audit entries. Setup and fresh
+home seeding restore them; they are examples, not fallback events from real runs.
 
 The fixture backlogs remain unimported at setup. Use **Review selected** to assess selected
 issues; every sample issue has an open decision and should enter chat review before confirmation

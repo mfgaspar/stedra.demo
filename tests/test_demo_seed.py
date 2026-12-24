@@ -24,6 +24,7 @@ Script = importlib.import_module("stedra.engines.fake").Script
 edit = importlib.import_module("stedra.engines.fake").edit
 views = importlib.import_module("stedra.tracking.views")
 loader = importlib.import_module("stedra.workflows.loader")
+audit = importlib.import_module("stedra.access.audit")
 Env = importlib.import_module("tests.unit.runner_helpers").Env
 Ctx = importlib.import_module("demo.base").Ctx
 Steps = importlib.import_module("demo.engine").Steps
@@ -163,6 +164,67 @@ def test_seeded_checklist_and_review_samples_are_not_auto_started() -> None:
     assert len(review_gate) == 1
     assert "[demo:review-blocked]" in review_gate[0]["spec"]
     assert all(item.get("start_mode") != "auto" for item in checklist + review_gate)
+
+
+def test_fallback_audit_samples_are_seeded_idempotently(env: Env) -> None:
+    seed.seed_fallback_audit_samples(env.db, env.repo.id)
+    seed.seed_fallback_audit_samples(env.db, "repo_after_reseed")
+
+    entries = audit.query(env.db, repo_ids=None, action="execution_fallback")
+    samples = [entry for entry in entries if entry.detail.get("demo_sample") is True]
+    assert len(samples) == 2
+    assert {
+        (
+            entry.actor_id,
+            entry.actor_name,
+            entry.repo_id,
+            entry.detail["kind"],
+            entry.detail["requested"],
+            entry.detail["effective"],
+            entry.detail["reason"],
+            entry.detail["demo_sample"],
+        )
+        for entry in samples
+    } == {
+        (
+            "stedra",
+            "Stedra",
+            "repo_after_reseed",
+            "engine",
+            "claude",
+            "copilot",
+            "Claude Code is not signed in",
+            True,
+        ),
+        (
+            "stedra",
+            "Stedra",
+            "repo_after_reseed",
+            "engine",
+            "copilot",
+            "claude",
+            "Copilot CLI is not signed in",
+            True,
+        ),
+    }
+
+
+def test_fallback_audit_samples_follow_shared_seed_path(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(seed.Seeder, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(seed, "open_database", lambda home: env.db)
+    monkeypatch.setattr(seed.registry, "get_repo", lambda db, name: env.repo)
+
+    seed.seed_safely(
+        "http://demo.invalid",
+        {},
+        items=False,
+        home=env.home.root,
+    )
+
+    entries = audit.query(env.db, repo_ids=None, action="execution_fallback")
+    assert sum(entry.detail.get("demo_sample") is True for entry in entries) == 2
 
 
 def test_create_forwards_workflow_inputs() -> None:

@@ -16,8 +16,60 @@ import httpx
 from demo.base import BILLING, PAYMENTS, TEST_COMMAND
 from demo.repos import webhook_integration
 from demo.webhook_fixture import DEMO_WEBHOOK_HOST
+from stedra.access import audit
+from stedra.access.models import AuditEntry
+from stedra.core import store
+from stedra.core.db import Database, open_database
+from stedra.core.home import Home
+from stedra.repos import registry
 
 _DEMO_SEED_HEADERS = {"X-Stedra-Demo-Seed": "1"}
+FALLBACK_AUDIT_SAMPLES = (
+    {
+        "kind": "engine",
+        "requested": "claude",
+        "effective": "copilot",
+        "reason": "Claude Code is not signed in",
+    },
+    {
+        "kind": "engine",
+        "requested": "copilot",
+        "effective": "claude",
+        "reason": "Copilot CLI is not signed in",
+    },
+)
+
+
+def seed_fallback_audit_samples(db: Database, repo_id: str) -> None:
+    """Create illustrative engine-fallback audit entries, updating them on reseed."""
+    existing = store.select(db, AuditEntry, "action = ?", ("execution_fallback",))
+    for detail in FALLBACK_AUDIT_SAMPLES:
+        sample_detail = {**detail, "demo_sample": True}
+        entry = next(
+            (
+                row
+                for row in existing
+                if row.detail.get("demo_sample") is True
+                and all(
+                    row.detail.get(key) == detail[key]
+                    for key in ("kind", "requested", "effective")
+                )
+            ),
+            None,
+        )
+        if entry is None:
+            audit.record(
+                db,
+                actor_id="stedra",
+                actor_name="Stedra",
+                action="execution_fallback",
+                repo_id=repo_id,
+                detail=sample_detail,
+            )
+        else:
+            entry.repo_id = repo_id
+            entry.detail = sample_detail
+            store.update(db, entry)
 
 SAMPLE_INTEGRATIONS = {
     BILLING: {
@@ -495,6 +547,7 @@ def seed_safely(
     base: str,
     repos: dict[str, Path],
     items: bool,
+    home: Path,
     remake: tuple[Any, Any, Path] | None = None,
     settle: bool = False,
     then: Callable[[bool], None] | None = None,
@@ -504,6 +557,12 @@ def seed_safely(
     ok = False
     try:
         Seeder(base, fixture_base_url).run(repos, items=items, remake=remake, settle=settle)
+        db = open_database(Home(home))
+        try:
+            repo = registry.get_repo(db, BILLING)
+            seed_fallback_audit_samples(db, repo.id)
+        finally:
+            db.close()
         ok = True
     except Exception as exc:  # the server keeps running
         print(f"seeding failed: {exc}", file=sys.stderr, flush=True)

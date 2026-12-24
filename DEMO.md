@@ -458,6 +458,10 @@ no GitHub origin, so PR publication is safely skipped. **Demonstrate the blocked
 gate** passes the clarify gate and pauses at review approval. Both reports are scripted demo
 output, not independent code assessments.
 
+The Audit trail also includes two clearly marked illustrative examples of Stedra switching from
+the requested coding agent to another one. `./setup.sh` seeds them again after `./reset.sh`;
+they are examples, not fallback events from real runs.
+
 ### Import and refine (2 min)
 
 Open **New → Import from upstream** in either project. In `billing-engine-v2`, choose

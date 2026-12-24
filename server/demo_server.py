@@ -48,6 +48,7 @@ from demo.integration_facade import install_demo_integration_facade
 from demo.repos import BILLING_FILES, PAYMENTS_FILES, make_repo, write_config
 from demo.seed import seed_safely, sync_sample_integrations_safely
 from demo.webhook_fixture import DEMO_WEBHOOK_HOST, create_fixture_server
+
 from stedra.api.app import create_app
 from stedra.core.home import HOME_ENV, ensure_home
 from stedra.workitems.integrations.config import ALLOW_LOCAL_WEBHOOKS_ENV
@@ -190,6 +191,7 @@ def main() -> None:
                 target=seed_safely,
                 args=(base, repos, not args.no_seed),
                 kwargs={
+                    "home": root,
                     "remake": (BILLING_FILES, PAYMENTS_FILES, root) if refresh else None,
                     "settle": args.seed_only,
                     "then": stop if args.seed_only else None,
