@@ -22,7 +22,9 @@ pytest_plugins = ("tests.conftest", "tests.unit.conftest")
 RunStatus = importlib.import_module("stedra.core.models").RunStatus
 EngineOptions = importlib.import_module("stedra.engines.base").EngineOptions
 EngineTask = importlib.import_module("stedra.engines.base").EngineTask
+EngineRegistry = importlib.import_module("stedra.engines.registry").EngineRegistry
 Act = importlib.import_module("stedra.engines.fake").Act
+FakeEngine = importlib.import_module("stedra.engines.fake").FakeEngine
 Script = importlib.import_module("stedra.engines.fake").Script
 edit = importlib.import_module("stedra.engines.fake").edit
 views = importlib.import_module("stedra.tracking.views")
@@ -31,6 +33,7 @@ audit = importlib.import_module("stedra.access.audit")
 Env = importlib.import_module("tests.unit.runner_helpers").Env
 Ctx = importlib.import_module("demo.base").Ctx
 TEST_COMMAND = importlib.import_module("demo.base").TEST_COMMAND
+Routed = importlib.import_module("demo.engine").Routed
 Steps = importlib.import_module("demo.engine").Steps
 HANDLERS = importlib.import_module("demo.engine").HANDLERS
 features = importlib.import_module("demo.features")
@@ -38,11 +41,29 @@ seed = importlib.import_module("demo.seed")
 repos = importlib.import_module("demo.repos")
 
 
-def test_demo_copilot_model_uses_configured_model() -> None:
+def test_demo_copilot_uses_automatic_model_selection() -> None:
     config = yaml.safe_load((DEMO_DIR / "config.yml").read_text())
 
     assert config["defaults"]["engine"] == "copilot"
-    assert config["defaults"]["model"] == "gpt-6-luna"
+    assert config["defaults"]["model"] == "auto"
+
+
+def test_routed_engine_model_discovery_avoids_run_notice() -> None:
+    config = yaml.safe_load((DEMO_DIR / "config.yml").read_text())
+    real = Mock()
+    real.name = "copilot"
+    real.resumes_sessions = True
+    real.check.return_value = []
+    real.available_models.return_value = (None, "model discovery unsupported")
+    fake = FakeEngine(Steps(), name="copilot")
+    engine = Routed(fake, real, [])
+    registry = EngineRegistry({"copilot": engine})
+
+    registry.refresh()
+
+    assert registry.statuses["copilot"].model_problem == "model discovery unsupported"
+    assert registry.resolve_model("copilot", config["defaults"]["model"]) == (None, None)
+    real.available_models.assert_called_once_with()
 
 
 def _ctx(tmp_path: Path, marker: str, task: EngineTask, repo: str | None = None) -> object:

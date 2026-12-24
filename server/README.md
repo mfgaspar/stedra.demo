@@ -38,7 +38,7 @@ it prints a table of keys and states, then `Ready`.
 
 ## What it sets up
 
-- `config.yml`: `defaults.engine: copilot`, `server.cors_origins` for `http://localhost:5173`,
+- `config.yml`: `defaults.engine: copilot`, `defaults.model: auto`, `server.cors_origins` for `http://localhost:5173`,
   `http://127.0.0.1:5173` and `http://localhost:4173` (Vite dev and preview), notifications off.
   Four local sample backlogs are registered as project-owned webhook integrations in the demo
   database. Integration records and their ephemeral URLs are not stored in `config.yml`.

@@ -140,6 +140,9 @@ class Routed:
     def check(self) -> list[str]:
         return []  # the demo repos need nothing; a real run reports its own problems
 
+    def available_models(self) -> tuple[frozenset[str] | None, str | None]:
+        return self.real.available_models()
+
 
 def registry(*, real_engines: bool = False, home: Path | None = None) -> EngineRegistry:
     steps = Steps()
