@@ -4,8 +4,11 @@ step context (`Ctx`)."""
 from __future__ import annotations
 
 import hashlib
+import os
 import random
 import re
+import shlex
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -92,6 +95,21 @@ class Ctx:
         return self.tool("Grep", {"pattern": pattern, "path": path, "output_mode": "content"}, out)
 
     def bash(self, command: str, output: str, *, error: bool = False) -> Act:
+        if command == TEST_COMMAND and self.env.get("STEDRA_TEST_REPORT_DIR"):
+            result = subprocess.run(
+                shlex.split(command),
+                cwd=self.cwd,
+                env={**os.environ, **self.env},
+                capture_output=True,
+                check=False,
+                text=True,
+            )
+            return self.tool(
+                "Bash",
+                {"command": command, "description": command[:40]},
+                result.stdout + result.stderr,
+                tool_error=result.returncode != 0,
+            )
         return self.tool(
             "Bash", {"command": command, "description": command[:40]}, output, tool_error=error
         )

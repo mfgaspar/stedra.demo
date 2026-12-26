@@ -134,8 +134,10 @@ typed pull-request step records the real workflow's safe no-origin skip. **Demon
 blocked code-review gate** approves its clarify review and stops at `review-approval`; both
 review reports are explicitly labeled scripted demo output. The completed invoice-export item
 shows four illustrative review scores. Its `python3 -m unittest discover -v` command records
-individual cases that open from the **Test execution matrix** groups; those results are separate
-from the placeholder matrix counts.
+framework-generated evidence: scripted test steps execute the sample suite when report capture
+is enabled. Open the run's **Test execution matrix** → **Unit tests** to show the
+**Framework-generated · unittest** label, summary and case results. The report is saved test
+evidence, separate from the placeholder matrix counts.
 
 The skills gates are **Reconcile subscription webhook invoices** in `billing-engine-v2`
 (Stripe integration and Python unittest) and **Idempotent payment webhook retries** in

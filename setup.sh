@@ -2,8 +2,8 @@
 # Act 0: create the sample repo todo-lite with nothing but its brief, ready for Stedra, and
 # the billing-engine-v2 and payments-api sample projects that ./serve.sh shows next to it.
 # The sample projects get their work items by running them once here, with a scripted engine
-# (no Copilot, about 40 seconds); nothing is left running. Running setup again makes the
-# sample projects again and keeps todo-lite.
+# (no Copilot); captured test steps run the sample tests. Nothing is left running. Running setup
+# again makes the sample projects again and keeps todo-lite.
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./env.sh

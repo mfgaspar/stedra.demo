@@ -39,6 +39,9 @@ HANDLERS = importlib.import_module("demo.engine").HANDLERS
 features = importlib.import_module("demo.features")
 seed = importlib.import_module("demo.seed")
 repos = importlib.import_module("demo.repos")
+create_test_report_session = importlib.import_module(
+    "stedra.runner.test_report_adapters"
+).create_test_report_session
 
 
 def test_demo_copilot_uses_automatic_model_selection() -> None:
@@ -76,6 +79,56 @@ def _ctx(tmp_path: Path, marker: str, task: EngineTask, repo: str | None = None)
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text(f"[demo:{marker}]\n")
     return Ctx(task, cwd, feature, "run-demo", retry=False, steps=Steps())
+
+
+def test_scripted_test_command_generates_framework_report(tmp_path: Path) -> None:
+    repo = repos.make_repo(tmp_path / "billing", repos.BILLING_FILES)
+    session = create_test_report_session(
+        TEST_COMMAND,
+        report_dir=tmp_path / "reports",
+        env=os.environ,
+    )
+    assert session is not None
+    ctx = Ctx(
+        EngineTask.skill("stedra-implement"),
+        repo,
+        "001-test-evidence",
+        "run-test-evidence",
+        retry=False,
+        steps=Steps(),
+    )
+    ctx.env = session.env
+
+    action = ctx.bash(TEST_COMMAND, "synthetic output")
+
+    assert not action.tool_error
+    assert "Ran 4 tests" in action.tool_output
+    assert " ... ok" in action.tool_output
+    reports = session.collect("run-test-evidence", "implement", "passed")
+    assert len(reports) == 1
+    assert reports[0]["evidence_source"] == "framework"
+    assert reports[0]["framework"] == "unittest"
+    assert reports[0]["status"] == "passed"
+    assert reports[0]["cases"]
+
+    unrelated = ctx.bash("printf demo", "scripted output")
+    assert unrelated.tool_output == "scripted output"
+
+
+def test_scripted_test_command_keeps_fallback_without_report_capture(tmp_path: Path) -> None:
+    ctx = Ctx(
+        EngineTask.skill("stedra-implement"),
+        tmp_path,
+        "001-test-evidence",
+        "run-test-evidence",
+        retry=False,
+        steps=Steps(),
+    )
+
+    action = ctx.bash(TEST_COMMAND, "synthetic output")
+
+    assert action.tool_output == "synthetic output"
+    assert not action.tool_error
 
 
 def test_review_handler_writes_report_and_status_marker(tmp_path: Path) -> None:

@@ -4,7 +4,8 @@
 #   billing-engine-v2  sample projects with work items in many statuses, made by ./setup.sh;
 #   payments-api       a scripted engine plays their runs (no Copilot)
 # Nothing starts on its own: every item is manual, and only a start from the app runs one.
-# Local webhook-backed Jira, Azure DevOps, GitHub and Planning API samples; placeholder scores.
+# Local webhook-backed Jira, Azure DevOps, GitHub and Planning API samples; placeholder matrix
+# counts and saved framework-generated reports from scripted sample test runs.
 #   ./serve.sh               prints its available API and webhook ports
 set -euo pipefail
 cd "$(dirname "$0")"

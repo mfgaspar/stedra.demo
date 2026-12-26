@@ -457,9 +457,10 @@ clear review, PR-description preparation and the typed pull-request step. The lo
 no GitHub origin, so PR publication is safely skipped. **Demonstrate the blocked code-review
 gate** passes the clarify gate and pauses at review approval. Both reports are scripted demo
 output, not independent code assessments. Open the completed invoice-export item to show its
-four illustrative review scores. In the run's **Test execution matrix**, open **Unit tests** to
-inspect the recorded unittest command, individual cases and output. The matrix counts remain
-placeholder data; they are not derived from the recorded test results.
+four illustrative review scores. Scripted test steps run the sample's unittest command; in the
+run's **Test execution matrix**, open **Unit tests** and point out the **Framework-generated ·
+unittest** label, recorded summary and case results. This is saved test evidence from the actual
+sample test run; the matrix counts remain placeholder data and are separate from this report.
 
 The Audit trail also includes two clearly marked illustrative examples of Stedra switching from
 the requested coding agent to another one. `./setup.sh` seeds them again after `./reset.sh`;

@@ -1,5 +1,5 @@
 defaults:
-  model: gpt-6-luna
+  model: auto
   engine: copilot
 server:
   cors_origins: [http://localhost:5173, http://127.0.0.1:5173] # the web demo's origins
